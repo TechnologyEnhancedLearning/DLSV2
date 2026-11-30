@@ -4,6 +4,7 @@
     ViewData["Title"] = Model.PublishStatusID > 2 ? "Manage self-assessment" : "Create self-assessment";
     ViewData["Application"] = "Framework service";
     var hasRetirement = Model.PublishStatusID == 5;
+    var showRetirementDate = Model.PublishStatusID is 4 or 5;
 }
 <link rel="stylesheet" href="@Url.Content("~/css/frameworks/frameworksShared.css")" asp-append-version="true">
 @section NavMenuItems {
@@ -84,7 +85,7 @@
                 <strong class="nhsuk-u-margin-right-3 nhsuk-tag @statusClass">
                     @statusText
                 </strong>
-                @if (hasRetirement)
+                @if (showRetirementDate)
                 {
                     <div>
                         <span>Retirement date: @Model.RetirementDate?.ToString("dd/MM/yyyy")</span>
