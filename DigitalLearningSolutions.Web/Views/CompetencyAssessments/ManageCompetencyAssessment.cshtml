@@ -3,7 +3,6 @@
 @{
     ViewData["Title"] = Model.PublishStatusID > 2 ? "Manage self-assessment" : "Create self-assessment";
     ViewData["Application"] = "Framework service";
-    var hasRetirement = Model.PublishStatusID == 5;
     var showRetirementDate = Model.PublishStatusID is 4 or 5;
 }
 <link rel="stylesheet" href="@Url.Content("~/css/frameworks/frameworksShared.css")" asp-append-version="true">
@@ -321,23 +320,11 @@
     @if (Model.UserRole > 1 && Model.PublishStatusID > 2)
     {
         <div class="nhsuk-u-margin-top-6">
-
-            @if (!hasRetirement)
-            {
                 <form asp-action="RetireCompetencyAssessment" asp-route-competencyAssessmentId="@ViewContext.RouteData.Values["competencyAssessmentId"]" method="get">
                     <button class="nhsuk-button nhsuk-button--warning" data-module="nhsuk-button" type="submit">
                         Manage retirement
                     </button>
                 </form>
-            }
-            else if (hasRetirement)
-            {
-                <form asp-action="RetireCompetencyAssessment" asp-route-competencyAssessmentId="@ViewContext.RouteData.Values["competencyAssessmentId"]" method="get">
-                    <button class="nhsuk-button nhsuk-button--warning" data-module="nhsuk-button" type="submit">
-                        Manage retirement
-                    </button>
-                </form>
-            }
         </div>
     }
 </div>
