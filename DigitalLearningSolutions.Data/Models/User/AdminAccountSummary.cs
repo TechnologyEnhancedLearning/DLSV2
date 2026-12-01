@@ -10,6 +10,7 @@ namespace DigitalLearningSolutions.Data.Models.User
         public string Email { get; set; } = string.Empty;
         public int CentreId { get; set; }
         public string? CentreName { get; set; }
+        public bool IsFrameworkDeveloper { get; set; }
 
         public string DisplayName => string.IsNullOrWhiteSpace(CentreName)
             ? Email

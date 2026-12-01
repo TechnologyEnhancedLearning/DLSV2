@@ -228,7 +228,8 @@
                         au.AdminID AS AdminId,
                         au.Email,
                         au.CentreID AS CentreId,
-                        ct.CentreName
+                        ct.CentreName,
+                        au.IsFrameworkDeveloper
                     FROM AdminUsers AS au
                     INNER JOIN Centres AS ct ON ct.CentreID = au.CentreID
                     WHERE au.Email = @emailAddress AND au.Active = 1

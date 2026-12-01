@@ -860,16 +860,22 @@ namespace DigitalLearningSolutions.Web.Controllers.FrameworksController
                 ModelState.AddModelError(nameof(model.NewOwnerEmail), "No active admin user found with that email.");
                 return View("Developer/ChangeOwner", model);
             }
-            if (adminAccounts.Count > 1)
+            var frameworkDeveloperAccounts = adminAccounts.Where(a => a.IsFrameworkDeveloper).ToList();
+            if (!frameworkDeveloperAccounts.Any())
             {
-                // The email has an admin account at more than one centre, so ask which one should own the framework.
+                ModelState.AddModelError(nameof(model.NewOwnerEmail), "Selected admin does not have framework developer role.");
+                return View("Developer/ChangeOwner", model);
+            }
+            if (frameworkDeveloperAccounts.Count > 1)
+            {
+                // The email has a framework developer admin account at more than one centre, so ask which one should own the framework.
                 var selectModel = new SelectAdminAccountViewModel(
                     frameworkId,
                     framework.FrameworkName,
                     model.NewOwnerEmail!,
                     canModify: true,
                     actionName: null,
-                    adminAccounts
+                    frameworkDeveloperAccounts
                 );
                 return View("Developer/SelectNewOwnerAccount", selectModel);
             }
@@ -877,7 +883,7 @@ namespace DigitalLearningSolutions.Web.Controllers.FrameworksController
             return TryChangeFrameworkOwner(
                 frameworkId,
                 model.NewOwnerEmail!,
-                adminAccounts[0].AdminId,
+                frameworkDeveloperAccounts[0].AdminId,
                 errorMessage =>
                 {
                     ModelState.AddModelError(nameof(model.NewOwnerEmail), errorMessage);
@@ -897,11 +903,16 @@ namespace DigitalLearningSolutions.Web.Controllers.FrameworksController
             model.EntityId = frameworkId;
             model.EntityName = framework.FrameworkName;
             model.Email = model.Email?.Trim() ?? string.Empty;
-            model.AdminAccounts = userService.GetActiveAdminAccountsByEmail(model.Email).ToList();
+            var adminAccounts = userService.GetActiveAdminAccountsByEmail(model.Email).ToList();
 
-            if (!model.AdminAccounts.Any())
+            if (!adminAccounts.Any())
             {
                 return ChangeOwnerViewWithError(frameworkId, framework.FrameworkName, model.Email, "No active admin user found with that email.");
+            }
+            model.AdminAccounts = adminAccounts.Where(a => a.IsFrameworkDeveloper).ToList();
+            if (!model.AdminAccounts.Any())
+            {
+                return ChangeOwnerViewWithError(frameworkId, framework.FrameworkName, model.Email, "Selected admin does not have framework developer role.");
             }
             if (!ModelState.IsValid)
             {
