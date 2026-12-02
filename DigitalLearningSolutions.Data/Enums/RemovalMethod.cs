@@ -7,6 +7,7 @@
         RemovedByDelegate,
         RemovedByAdmin,
         RemovedByGroupManagement,
-        RemovedDuringRefresh
+        RemovedDuringRefresh,
+        RemovedBySystem
     }
 }
