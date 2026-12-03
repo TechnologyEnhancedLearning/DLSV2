@@ -29,14 +29,11 @@
             // NextTutorialID is the ID of the first tutorial in the section, according to Tutorials.OrderBy
             // or null if the last in the section. Similar for NextSectionID, using SectionID and SectionNumber
 
-            // Find these by making a list of other tutorials in the course, to then find tutorials in this section,
-            // and other sections (because a section must contain at least one tutorial), using a similar approach to
-            // the one used in the TutorialContentDataService.
+            // Find the next tutorial and section using separate lists of eligible tutorials and eligible sections.
 
-            // Using this list of other tutorials in the course we can work out if there is another item in the
-            // section (if there is an viewable tutorial, or a post learning assessment, or consolidation material),
-            // and if there are other sections (valid tutorials with a different section ID, or with assessments or
-            // consolidation material). See the SectionContentDataService for the definition of a valid section.
+            // CourseTutorials contains viewable tutorials and tutorials with a valid diagnostic assessment.
+            // CourseSections also includes sections with a post learning assessment, which is section-level
+            // content and should not make an otherwise unavailable tutorial a NextTutorial.
 
             DiagnosticAssessment? diagnosticAssessment = null;
             return connection.Query<DiagnosticAssessment, DiagnosticTutorial, DiagnosticAssessment>(
@@ -59,33 +56,46 @@
                                AND (
                                     CustomisationTutorials.Status = 1
                                     OR (CustomisationTutorials.DiagStatus = 1 AND Sections.DiagAssessPath IS NOT NULL AND Tutorials.DiagAssessOutOf > 0)
-                                    OR (Customisations.IsAssessed = 1 AND Sections.PLAssessPath IS NOT NULL)
                                )
+                    ),
+                    CourseSections AS (
+                    SELECT DISTINCT
+                           Sections.SectionID,
+                           Sections.SectionNumber
+                      FROM Sections
+                           INNER JOIN Customisations
+                               ON Customisations.CustomisationID = @customisationId
+                     WHERE Sections.ArchivedDate IS NULL
+                           AND Sections.ApplicationID = Customisations.ApplicationID
+                           AND (
+                                EXISTS (SELECT 1
+                                          FROM CourseTutorials
+                                         WHERE CourseTutorials.SectionID = Sections.SectionID)
+                                OR (Customisations.IsAssessed = 1 AND Sections.PLAssessPath IS NOT NULL)
+                           )
                     ),
                     NextSection AS (
                     SELECT TOP 1
                            CurrentSection.SectionID AS CurrentSectionID,
-                           CourseTutorials.SectionID AS NextSectionID
+                           CourseSections.SectionID AS NextSectionID
                       FROM Sections AS CurrentSection
-                           INNER JOIN CourseTutorials
-                               ON CourseTutorials.SectionID <> CurrentSection.SectionID
+                           INNER JOIN CourseSections
+                               ON CourseSections.SectionID <> CurrentSection.SectionID
                      WHERE CurrentSection.SectionID = @sectionId
-                           AND CurrentSection.SectionNumber <= CourseTutorials.SectionNumber
+                           AND CurrentSection.SectionNumber <= CourseSections.SectionNumber
                            AND (
-                                CurrentSection.SectionNumber < CourseTutorials.SectionNumber
-                                OR CurrentSection.SectionID < CourseTutorials.SectionID
+                                CurrentSection.SectionNumber < CourseSections.SectionNumber
+                                OR CurrentSection.SectionID < CourseSections.SectionID
                            )
-                     ORDER BY CourseTutorials.SectionNumber, CourseTutorials.SectionID
+                     ORDER BY CourseSections.SectionNumber, CourseSections.SectionID
                     ),
                     NextTutorial AS (
                     SELECT TOP 1
                            CourseTutorials.SectionID AS CurrentSectionID,
                            CourseTutorials.TutorialID AS NextTutorialID
                       FROM CourseTutorials
-                           INNER JOIN CustomisationTutorials AS OtherCustomisationTutorials
-                              ON OtherCustomisationTutorials.CustomisationID = @customisationId
-                              AND OtherCustomisationTutorials.Status = 1
                      WHERE CourseTutorials.SectionID = @sectionId
+                           AND CourseTutorials.Status = 1
                      ORDER BY CourseTutorials.OrderByNumber, CourseTutorials.TutorialID
                     )
                     SELECT
@@ -109,7 +119,7 @@
                         NextTutorial.NextTutorialId,
                         NextSection.NextSectionId,
                         CAST (CASE WHEN EXISTS(SELECT 1
-                                                 FROM CourseTutorials
+                                                 FROM CourseSections
                                                 WHERE SectionID <> @sectionId)
                                         THEN 1
                                    ELSE 0
