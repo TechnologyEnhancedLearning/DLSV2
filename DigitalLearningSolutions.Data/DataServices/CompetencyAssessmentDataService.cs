@@ -217,7 +217,7 @@
              (@adminId IN
                  (SELECT AdminID
                  FROM    SelfAssessmentCollaborators
-                 WHERE (SelfAssessmentID = sa.ID)))",
+                 WHERE (SelfAssessmentID = sa.ID) AND IsDeleted = 0))",
                 new { adminId }
             );
         }
