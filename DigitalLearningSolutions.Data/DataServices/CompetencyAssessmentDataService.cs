@@ -1170,7 +1170,7 @@
             if (adminId > 0)
             {
                 connection.Execute(
-                    @"UPDATE AdminUsers SET IsWorkforceManager = 1 WHERE AdminId = @adminId AND IsWorkforceManager = 0",
+                    @"UPDATE AdminUsers SET IsWorkforceContributor = 1 WHERE AdminId = @adminId AND IsWorkforceContributor = 0",
                     new { adminId }
                 );
             }
@@ -1193,7 +1193,7 @@
             );
             connection.Execute(
                 @"UPDATE SelfAssessmentCollaborators SET IsDeleted=1 WHERE (SelfAssessmentID = @competencyAssessmentId) AND (ID = @id);
-                    UPDATE AdminUsers SET IsWorkforceManager = 0 WHERE AdminID = @adminId AND
+                    UPDATE AdminUsers SET IsWorkforceContributor = 0 WHERE AdminID = @adminId AND
                         NOT EXISTS (SELECT 1 FROM SelfAssessmentCollaborators WHERE AdminID = @adminId AND IsDeleted = 0);",
                 new { competencyAssessmentId, id, adminId }
             );
