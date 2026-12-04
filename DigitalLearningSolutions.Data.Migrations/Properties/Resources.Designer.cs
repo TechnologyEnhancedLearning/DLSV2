@@ -3624,6 +3624,30 @@ namespace DigitalLearningSolutions.Data.Migrations.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to -- Events handled:
+        ///-- Event 1. Assessment enrolled
+        ///-- Event 2. Assessment removed
+        ///-- Event 3. Question result submitted
+        ///-- Event 4. Individual question result verified
+        ///-- Event 5. Assessment signed off
+        ///-- Event 6: Competency achievement
+        ///
+        ///-- Task list:
+        ///
+        ///-- Break each step into a separate transaction DONE
+        ///-- Handle/exclude test self assessments DONE
+        ///-- Include IsSupervised bit column DONE
+        ///-- Include learner self assessment removed event DONE
+        ///-- Build competency achieved mechanism DONE
+        ///-- Adjust [rest of string was truncated]&quot;;.
+        /// </summary>
+        internal static string TD_8150_usp_PopulateXapiOutbox_UP {
+            get {
+                return ResourceManager.GetString("TD-8150-usp_PopulateXapiOutbox-UP", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to &lt;ol type=&quot;&quot;1&quot;&quot;&gt;&lt;li&gt;&lt;strong&gt;About these terms and conditions&lt;/strong&gt;&lt;ul data-list-level=&quot;&quot;1&quot;&quot;&gt;&lt;li&gt;It is your responsibility to ensure that you understand and comply with these terms and conditions. It ensures that:&lt;ul data-list-level=&quot;&quot;2&quot;&quot;&gt;&lt;li&gt;You understand your responsibilities and what constitutes an abuse of the service&lt;/li&gt;&lt;li&gt;Computers and personal data are not put at risk&lt;/li&gt;&lt;/ul&gt;&lt;/li&gt;&lt;li&gt;If you have any questions about these terms and conditions, you should contact your Digital Learning Solutions c [rest of string was truncated]&quot;;.
         /// </summary>
         internal static string TermsAndConditionsOldrecord {

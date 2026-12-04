@@ -8,6 +8,7 @@
         public override void Up()
         {
             Create.Table("XapiOutbox")
+            // Base XapiOutbox table  processing columns
             .WithColumn("ID").AsInt64()
                 .PrimaryKey().Identity()
 
@@ -93,6 +94,9 @@
             .WithColumn("CompetencyName").AsString(500)
                 .Nullable()
 
+            .WithColumn("IsOptionalCompetency").AsBoolean()
+                .Nullable()
+
             .WithColumn("CompetencyFrameworkID").AsInt32()
                 .Nullable()
 
@@ -129,7 +133,7 @@
             .WithColumn("ResultDate").AsCustom("datetime2(3)")
                 .Nullable()
 
-            .WithColumn("IsRequired").AsBoolean()
+            .WithColumn("IsRequiredQuestion").AsBoolean()
                 .Nullable()
 
             .WithColumn("RequirementsMet").AsBoolean()
@@ -165,25 +169,25 @@
             DEFAULT NEWSEQUENTIALID() FOR EventKey;
         ");
 
-            // Unique business event identifier
+            // Unique index for event identifier
             Create.Index("UX_XapiOutbox_EventKey")
                 .OnTable("XapiOutbox")
                 .OnColumn("EventKey").Ascending()
                 .WithOptions().Unique();
 
-            // Event processing queries
+            // Event processing queries index
             Create.Index("IX_XapiOutbox_Status_CreatedDate")
                 .OnTable("XapiOutbox")
                 .OnColumn("Status").Ascending()
                 .OnColumn("CreatedDate").Ascending();
 
-            // Source record traceability / duplicate detection
+            // Source record traceability / duplicate detection index
             Create.Index("IX_XapiOutbox_Source")
                 .OnTable("XapiOutbox")
                 .OnColumn("SourceTable").Ascending()
                 .OnColumn("SourceRecordID").Ascending();
 
-            // Learner assessment lookups
+            // Learner assessment lookups index
             Create.Index("IX_XapiOutbox_CandidateAssessmentID")
                 .OnTable("XapiOutbox")
                 .OnColumn("CandidateAssessmentID").Ascending();
@@ -200,9 +204,6 @@
                 .WithColumn("CompetencyID").AsInt32()
                     .NotNullable()
 
-                .WithColumn("CompetencyVersion").AsInt16()
-                    .NotNullable()
-
                 .WithColumn("IsAchieved").AsBoolean()
                     .NotNullable()
 
@@ -215,25 +216,27 @@
                 .WithColumn("AchievedDate").AsDateTime()
                     .NotNullable();
 
-            // Parent relationship
+            // FK relationship
             Create.ForeignKey("FK_XapiOutboxCompetencyAchievements_XapiOutbox")
                 .FromTable("XapiOutboxCompetencyAchievements")
                 .ForeignColumn("XapiOutboxID")
                 .ToTable("XapiOutbox")
                 .PrimaryColumn("ID");
 
-            // Lookup achievements by parent event
+            // Lookup achievements by parent event index
             Create.Index("IX_XapiOutboxCompetencyAchievements_XapiOutboxID")
                 .OnTable("XapiOutboxCompetencyAchievements")
                 .OnColumn("XapiOutboxID").Ascending();
 
-            // Lookup achievements by competency
+            // Lookup achievements by competency index
             Create.Index("IX_XapiOutboxCompetencyAchievements_CompetencyID")
                 .OnTable("XapiOutboxCompetencyAchievements")
                 .OnColumn("CompetencyID").Ascending();
+            Execute.Sql(Properties.Resources.TD_8150_usp_PopulateXapiOutbox_UP);
         }
         public override void Down()
         {
+            Execute.Sql("DROP PROCEDURE IF EXISTS [dbo].[usp_PopulateXapiOutbox]");
             Delete.Table("XapiOutboxCompetencyAchievements");
             Delete.Table("XapiOutbox");
         }
