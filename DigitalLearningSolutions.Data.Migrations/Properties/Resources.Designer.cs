@@ -3464,6 +3464,35 @@ namespace DigitalLearningSolutions.Data.Migrations.Properties {
         ///
         ///-- =============================================
         ///-- Author:		Auldrin Possa
+        ///-- Create date: 30/11/2026
+        ///-- Description:	Removes old unstarted self assessments.
+        ///-- =============================================
+        ///CREATE OR ALTER PROCEDURE dbo.RemoveOldUnstartedSelfAssessments
+        ///AS
+        ///BEGIN
+        ///    SET NOCOUNT ON;
+        ///
+        ///    DECLARE @CutoffDate DATETIME = DATEADD(YEAR, -1, GETDATE());
+        ///    DECLARE @RemovedDate DATETIME = GETUTCDATE();
+        ///
+        ///    UPDATE ca
+        ///    SET Re [rest of string was truncated]&quot;;.
+        /// </summary>
+        internal static string TD_7969_CreateSP_RemoveOldUnstartedSelfAssessments_Up {
+            get {
+                return ResourceManager.GetString("TD-7969-CreateSP_RemoveOldUnstartedSelfAssessments_Up", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to SET ANSI_NULLS ON
+        ///GO
+        ///
+        ///SET QUOTED_IDENTIFIER ON
+        ///GO
+        ///
+        ///-- =============================================
+        ///-- Author:		Auldrin Possa
         ///-- Create date: 30/11/2023
         ///-- Description:	Returns candidate assessment results by candidateAssessmentId
         ///-- =============================================
