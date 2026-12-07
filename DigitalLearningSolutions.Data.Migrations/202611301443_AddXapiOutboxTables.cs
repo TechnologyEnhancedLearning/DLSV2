@@ -2,7 +2,7 @@
 {
     using FluentMigrator;
     [Migration(202611301443)]
-    
+
     public class AddXapiOutboxTables : Migration
     {
         public override void Up()
@@ -164,6 +164,24 @@
 
             .WithColumn("AssessmentSignOffVerifiedDate").AsCustom("datetime2(3)")
                 .Nullable();
+
+
+            // Status enum constraint
+            Execute.Sql(@"
+            ALTER TABLE dbo.XapiOutbox
+            ADD CONSTRAINT CK_XapiOutbox_Status
+            CHECK
+            (
+               Status IN
+                (
+                    'Pending',
+                    'Publishing',
+                    'Published',
+                    'Processed',
+                    'Failed'
+                )
+            );
+        ");
 
             // EventKey default
             Execute.Sql(@"
