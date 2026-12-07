@@ -622,4 +622,7 @@
   <data name="TD-7969-CreateSP_RemoveOldUnstartedSelfAssessments_Up" type="System.Resources.ResXFileRef, System.Windows.Forms">
     <value>..\Scripts\TD-7969-CreateSP_RemoveOldUnstartedSelfAssessments_Up.sql;System.String, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089;utf-16</value>
   </data>
+  <data name="TD-8183-usp_ClaimXapiOutboxEvents-UP" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Scripts\TD-8183-usp_ClaimXapiOutboxEvents-UP.sql;System.String, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089;utf-8</value>
+  </data>
 </root>

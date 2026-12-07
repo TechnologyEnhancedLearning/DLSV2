@@ -3677,6 +3677,34 @@ namespace DigitalLearningSolutions.Data.Migrations.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to CREATE OR ALTER PROCEDURE dbo.usp_ClaimXapiOutboxEvents
+        ///    @BatchSize INT = 100,
+        ///    @ClaimTimeoutMinutes INT = 5
+        ///AS
+        ///BEGIN
+        ///    SET NOCOUNT ON;
+        ///    SET XACT_ABORT ON;
+        ///
+        ///    IF @BatchSize &lt;= 0 OR @BatchSize &gt; 1000
+        ///        THROW 50001, &apos;BatchSize must be between 1 and 1000.&apos;, 1;
+        ///
+        ///    IF @ClaimTimeoutMinutes &lt;= 0
+        ///        THROW 50002, &apos;ClaimTimeoutMinutes must be greater than zero.&apos;, 1;
+        ///
+        ///    DECLARE @Now DATETIME2(3) = SYSUTCDATETIME();
+        ///
+        ///    ;WITH EventsToClaim AS
+        ///    (
+        ///        SELECT TOP (@BatchSize)
+        ///           [rest of string was truncated]&quot;;.
+        /// </summary>
+        internal static string TD_8183_usp_ClaimXapiOutboxEvents_UP {
+            get {
+                return ResourceManager.GetString("TD-8183-usp_ClaimXapiOutboxEvents-UP", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to &lt;ol type=&quot;&quot;1&quot;&quot;&gt;&lt;li&gt;&lt;strong&gt;About these terms and conditions&lt;/strong&gt;&lt;ul data-list-level=&quot;&quot;1&quot;&quot;&gt;&lt;li&gt;It is your responsibility to ensure that you understand and comply with these terms and conditions. It ensures that:&lt;ul data-list-level=&quot;&quot;2&quot;&quot;&gt;&lt;li&gt;You understand your responsibilities and what constitutes an abuse of the service&lt;/li&gt;&lt;li&gt;Computers and personal data are not put at risk&lt;/li&gt;&lt;/ul&gt;&lt;/li&gt;&lt;li&gt;If you have any questions about these terms and conditions, you should contact your Digital Learning Solutions c [rest of string was truncated]&quot;;.
         /// </summary>
         internal static string TermsAndConditionsOldrecord {
