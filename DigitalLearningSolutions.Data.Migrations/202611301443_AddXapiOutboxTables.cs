@@ -39,6 +39,9 @@
             .WithColumn("CreatedDate").AsCustom("datetime2(3)")
                 .Nullable()
 
+            .WithColumn("ClaimedForPublishingDate").AsCustom("datetime2(3)")
+                .Nullable()
+
             .WithColumn("PublishedDate").AsCustom("datetime2(3)")
                 .Nullable()
 
