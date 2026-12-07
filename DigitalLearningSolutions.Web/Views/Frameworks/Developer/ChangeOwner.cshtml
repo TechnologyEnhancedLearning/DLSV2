@@ -33,7 +33,7 @@
         <form class="nhsuk-u-margin-bottom-3" method="post" asp-action="ChangeOwner">
             <vc:text-input asp-for="@nameof(Model.NewOwnerEmail)"
                            label="New Owner Email"
-                           populate-with-current-value="false"
+                           populate-with-current-value="true"
                            type="email"
                            spell-check="false"
                            autocomplete="off"
