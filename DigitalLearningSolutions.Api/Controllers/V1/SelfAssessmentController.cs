@@ -2,9 +2,9 @@ namespace DigitalLearningSolutions.Api.Controllers.V1
 {
     using Asp.Versioning;
     using DigitalLearningSolutions.Api.Authentication;
-    using DigitalLearningSolutions.Data.DataServices.SelfAssessmentDataService;
-    using DigitalLearningSolutions.Data.DataServices.UserDataService;
-    using DigitalLearningSolutions.Data.Models.SelfAssessments;
+     using DigitalLearningSolutions.Data.Models.SelfAssessments;
+    using DigitalLearningSolutions.Api.Service.Common;
+    using DigitalLearningSolutions.Api.Service.SelfAssessment;
     using Microsoft.AspNetCore.Authorization;
     using Microsoft.AspNetCore.Http;
     using Microsoft.AspNetCore.Mvc;
@@ -23,16 +23,13 @@ namespace DigitalLearningSolutions.Api.Controllers.V1
     [Produces("application/json")]
     public class SelfAssessmentController : ControllerBase
     {
-        private readonly ISelfAssessmentDataService selfAssessmentDataService;
-        private readonly IUserDataService userDataService;
+        private readonly ISelfAssessmentService selfAssessmentService;
 
         public SelfAssessmentController(
-            ISelfAssessmentDataService selfAssessmentDataService,
-            IUserDataService userDataService
+            ISelfAssessmentService selfAssessmentService
         )
         {
-            this.selfAssessmentDataService = selfAssessmentDataService;
-            this.userDataService = userDataService;
+            this.selfAssessmentService = selfAssessmentService;
         }
 
         /// <summary>
@@ -51,11 +48,11 @@ namespace DigitalLearningSolutions.Api.Controllers.V1
         /// <response code="403">The Learning Hub account is not linked to a DLS user.</response>
         /// <response code="404">The delegate is not enrolled on a self assessment with this ID.</response>
         [HttpGet("{selfAssessmentId:int}")]
-        [ProducesResponseType(typeof(CurrentSelfAssessment), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(Result<CurrentSelfAssessment>), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(StatusCodes.Status403Forbidden)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
-        public ActionResult<CurrentSelfAssessment> GetSelfAssessment(int selfAssessmentId)
+        public ActionResult<Result<CurrentSelfAssessment>> GetSelfAssessment(int selfAssessmentId)
         {
             // Get the learningHubAuthId from the claims in the validated bearer token
             // (the same claim the Web project reads in Startup.OnTicketReceived).
@@ -65,20 +62,29 @@ namespace DigitalLearningSolutions.Api.Controllers.V1
                 return Unauthorized();
             }
 
-            // Map the Learning Hub account to the DLS user, as the Web project does at sign in.
-            var candidateUserId = userDataService.GetUserIdFromLearningHubAuthId(learningHubAuthId.Value);
-            if (candidateUserId == null)
+            var selfAssessment = selfAssessmentService.GetSelfAssessment(
+                    selfAssessmentId,
+                    learningHubAuthId.Value
+              );
+
+            if (selfAssessment.IsSuccess)
             {
-                // A valid Learning Hub user who has no linked DLS account may not use the DLS API.
-                return Forbid();
+                return Ok(selfAssessment);
+            }
+            else if (selfAssessment.ErrorCode == "403")
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, selfAssessment);
+            }
+            else if (selfAssessment.ErrorCode == "404")
+            {
+                return NotFound(selfAssessment);
+            }
+            else
+            {
+                // Unexpected error code from the service.
+                return StatusCode(StatusCodes.Status500InternalServerError);
             }
 
-            var selfAssessment = selfAssessmentDataService.GetSelfAssessmentForCandidateById(
-                candidateUserId.Value,
-                selfAssessmentId
-            );
-
-            return selfAssessment == null ? NotFound() : Ok(selfAssessment);
         }
     }
 }
