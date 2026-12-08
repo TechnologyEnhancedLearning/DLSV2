@@ -4,6 +4,13 @@ namespace DigitalLearningSolutions.Api
     using Asp.Versioning.ApiExplorer;
     using DigitalLearningSolutions.Api.Authentication;
     using DigitalLearningSolutions.Api.Service.SelfAssessment;
+    using System;
+    using System.Data;
+    using System.IO;
+    using System.Reflection;
+    using Asp.Versioning;
+    using Asp.Versioning.ApiExplorer;
+    using DigitalLearningSolutions.Api.Authentication;
     using DigitalLearningSolutions.Api.Swagger;
     using DigitalLearningSolutions.Data.DataServices.SelfAssessmentDataService;
     using DigitalLearningSolutions.Data.DataServices.UserDataService;
@@ -15,11 +22,7 @@ namespace DigitalLearningSolutions.Api
     using Microsoft.Extensions.Options;
     using Microsoft.OpenApi.Models;
     using Swashbuckle.AspNetCore.SwaggerGen;
-    using System;
-    using System.Data;
-    using System.IO;
-    using System.Reflection;
-    
+
     /// <summary>
     /// Entry point for the Digital Learning Solutions Open API.
     /// </summary>

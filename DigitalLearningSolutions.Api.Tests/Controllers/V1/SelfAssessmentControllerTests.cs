@@ -4,6 +4,11 @@ namespace DigitalLearningSolutions.Api.Tests.Controllers.V1
     using DigitalLearningSolutions.Api.Controllers.V1;
     using DigitalLearningSolutions.Api.Service.Common;
     using DigitalLearningSolutions.Api.Service.SelfAssessment;
+    using System.Linq;
+    using System.Reflection;
+    using System.Security.Claims;
+    using Asp.Versioning;
+    using DigitalLearningSolutions.Api.Controllers.V1;
     using DigitalLearningSolutions.Data.DataServices.SelfAssessmentDataService;
     using DigitalLearningSolutions.Data.DataServices.UserDataService;
     using DigitalLearningSolutions.Data.Models.SelfAssessments;
@@ -14,9 +19,7 @@ namespace DigitalLearningSolutions.Api.Tests.Controllers.V1
     using Microsoft.AspNetCore.Http;
     using Microsoft.AspNetCore.Mvc;
     using NUnit.Framework;
-    using System.Linq;
-    using System.Reflection;
-    using System.Security.Claims;
+
 
     public class SelfAssessmentControllerTests
     {
