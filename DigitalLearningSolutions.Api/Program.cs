@@ -1,12 +1,9 @@
 namespace DigitalLearningSolutions.Api
 {
-    using System;
-    using System.Data;
-    using System.IO;
-    using System.Reflection;
     using Asp.Versioning;
     using Asp.Versioning.ApiExplorer;
     using DigitalLearningSolutions.Api.Authentication;
+    using DigitalLearningSolutions.Api.Service.SelfAssessment;
     using DigitalLearningSolutions.Api.Swagger;
     using DigitalLearningSolutions.Data.DataServices.SelfAssessmentDataService;
     using DigitalLearningSolutions.Data.DataServices.UserDataService;
@@ -18,7 +15,11 @@ namespace DigitalLearningSolutions.Api
     using Microsoft.Extensions.Options;
     using Microsoft.OpenApi.Models;
     using Swashbuckle.AspNetCore.SwaggerGen;
-
+    using System;
+    using System.Data;
+    using System.IO;
+    using System.Reflection;
+    
     /// <summary>
     /// Entry point for the Digital Learning Solutions Open API.
     /// </summary>
@@ -53,6 +54,9 @@ namespace DigitalLearningSolutions.Api
             MapperHelper.SetUpFluentMapper();
             Dapper.SqlMapper.Settings.CommandTimeout = 60;
             services.AddScoped<IDbConnection>(_ => new SqlConnection(connectionString));
+
+           // services used by the API.Add more here as new endpoints are built.
+            services.AddScoped<ISelfAssessmentService, SelfAssessmentService>();
 
             // Data services used by the API. Add more here as new endpoints are built.
             services.AddScoped<ISelfAssessmentDataService, SelfAssessmentDataService>();
