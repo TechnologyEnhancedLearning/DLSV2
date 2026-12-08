@@ -1,10 +1,9 @@
 namespace DigitalLearningSolutions.Api.Tests.Controllers.V1
 {
-    using System.Linq;
-    using System.Reflection;
-    using System.Security.Claims;
     using Asp.Versioning;
     using DigitalLearningSolutions.Api.Controllers.V1;
+    using DigitalLearningSolutions.Api.Service.Common;
+    using DigitalLearningSolutions.Api.Service.SelfAssessment;
     using DigitalLearningSolutions.Data.DataServices.SelfAssessmentDataService;
     using DigitalLearningSolutions.Data.DataServices.UserDataService;
     using DigitalLearningSolutions.Data.Models.SelfAssessments;
@@ -15,6 +14,9 @@ namespace DigitalLearningSolutions.Api.Tests.Controllers.V1
     using Microsoft.AspNetCore.Http;
     using Microsoft.AspNetCore.Mvc;
     using NUnit.Framework;
+    using System.Linq;
+    using System.Reflection;
+    using System.Security.Claims;
 
     public class SelfAssessmentControllerTests
     {
@@ -25,13 +27,15 @@ namespace DigitalLearningSolutions.Api.Tests.Controllers.V1
         private SelfAssessmentController controller = null!;
         private ISelfAssessmentDataService selfAssessmentDataService = null!;
         private IUserDataService userDataService = null!;
+        private ISelfAssessmentService selfAssessmentService = null!;
 
         [SetUp]
         public void SetUp()
         {
             selfAssessmentDataService = A.Fake<ISelfAssessmentDataService>();
             userDataService = A.Fake<IUserDataService>();
-            controller = new SelfAssessmentController(selfAssessmentDataService, userDataService);
+            selfAssessmentService = A.Fake<ISelfAssessmentService>();
+            controller = new SelfAssessmentController(selfAssessmentService);
             SetUser(new Claim(ClaimTypes.NameIdentifier, LearningHubAuthId.ToString()));
         }
 
@@ -40,45 +44,56 @@ namespace DigitalLearningSolutions.Api.Tests.Controllers.V1
         {
             // Given
             var selfAssessment = new CurrentSelfAssessment { Id = SelfAssessmentId, Name = "Test assessment" };
-            A.CallTo(() => userDataService.GetUserIdFromLearningHubAuthId(LearningHubAuthId)).Returns(DelegateUserId);
-            A.CallTo(() => selfAssessmentDataService.GetSelfAssessmentForCandidateById(DelegateUserId, SelfAssessmentId))
-                .Returns(selfAssessment);
+            var serviceResult = Result.Ok(selfAssessment);
+            A.CallTo(() => selfAssessmentService.GetSelfAssessment(SelfAssessmentId, LearningHubAuthId))
+                .Returns(serviceResult);
 
             // When
             var result = controller.GetSelfAssessment(SelfAssessmentId);
 
             // Then
-            result.Result.Should().BeOkObjectResult().ValueAs<CurrentSelfAssessment>().Should().Be(selfAssessment);
+            var okResult = result.Result.Should().BeOkObjectResult().ValueAs<Result<CurrentSelfAssessment>>();
+            okResult.IsSuccess.Should().BeTrue();
+            okResult.Value.Should().Be(selfAssessment);
         }
 
         [Test]
         public void GetSelfAssessment_returns_not_found_when_self_assessment_does_not_exist_for_user()
         {
             // Given
-            A.CallTo(() => userDataService.GetUserIdFromLearningHubAuthId(LearningHubAuthId)).Returns(DelegateUserId);
-            A.CallTo(() => selfAssessmentDataService.GetSelfAssessmentForCandidateById(DelegateUserId, SelfAssessmentId))
-                .Returns(null);
+            var failureResult = Result.Fail<CurrentSelfAssessment>(
+                 "The delegate is not enrolled on a self assessment with this ID.",
+                 "404"
+             );
+            A.CallTo(() => selfAssessmentService.GetSelfAssessment(SelfAssessmentId, LearningHubAuthId))
+                .Returns(failureResult);
 
             // When
             var result = controller.GetSelfAssessment(SelfAssessmentId);
 
             // Then
-            result.Result.Should().BeNotFoundResult();
+            var notFoundResult = result.Result.Should().BeNotFoundObjectResult().ValueAs<Result<CurrentSelfAssessment>>();
+            notFoundResult.Should().Be(failureResult);
         }
 
         [Test]
         public void GetSelfAssessment_returns_forbidden_when_learning_hub_user_is_not_linked_to_dls()
         {
             // Given
-            A.CallTo(() => userDataService.GetUserIdFromLearningHubAuthId(LearningHubAuthId)).Returns(null);
+            var failureResult = Result.Fail<CurrentSelfAssessment>(
+               "The Learning Hub account is not linked to a DLS user.",
+               "403"
+           );
+            A.CallTo(() => selfAssessmentService.GetSelfAssessment(SelfAssessmentId, LearningHubAuthId))
+                .Returns(failureResult);
 
             // When
             var result = controller.GetSelfAssessment(SelfAssessmentId);
 
             // Then
-            result.Result.Should().BeOfType<ForbidResult>();
-            A.CallTo(() => selfAssessmentDataService.GetSelfAssessmentForCandidateById(A<int>._, A<int>._))
-                .MustNotHaveHappened();
+            var objectResult = result.Result.Should().BeOfType<ObjectResult>().Subject;
+            objectResult.StatusCode.Should().Be(StatusCodes.Status403Forbidden);
+            objectResult.Value.Should().Be(failureResult);
         }
 
         [Test]
