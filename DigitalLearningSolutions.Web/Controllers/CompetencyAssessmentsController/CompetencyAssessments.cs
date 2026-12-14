@@ -37,8 +37,8 @@
             var isWorkforceContributor = GetIsWorkforceContributor() | GetIsFrameworkContributor();
             var canViewMyCompetencyAssessmentsTab = GetIsFrameworkDeveloper() |
                 GetIsWorkforceManager() | GetIsWorkforceContributor();
-            if (!canViewMyCompetencyAssessmentsTab && tabname != "All")
-                return RedirectToAction("ViewCompetencyAssessments", "CompetencyAssessments", new { tabname = "All" });
+            //if (!canViewMyCompetencyAssessmentsTab && tabname != "All")
+            //    return RedirectToAction("ViewCompetencyAssessments", "CompetencyAssessments", new { tabname = "All" });
             IEnumerable<CompetencyAssessment> competencyAssessments;
             if (tabname == "All")
             {
@@ -46,7 +46,7 @@
             }
             else
             {
-                if (!isWorkforceContributor && !isWorkforceManager)
+                if (!canViewMyCompetencyAssessmentsTab)
                 {
                     return RedirectToAction("ViewCompetencyAssessments", "CompetencyAssessments", new { tabname = "All" });
                 }
