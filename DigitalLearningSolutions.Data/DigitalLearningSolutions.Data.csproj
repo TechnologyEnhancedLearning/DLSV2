@@ -3,6 +3,10 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
+    <!-- Generate XML docs so API Swagger can include summaries from shared response models. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- The Data project has many public members without XML comments. -->
+    <NoWarn>$(NoWarn);1591</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
