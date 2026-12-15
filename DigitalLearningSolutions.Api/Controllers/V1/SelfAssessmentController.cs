@@ -2,6 +2,7 @@ namespace DigitalLearningSolutions.Api.Controllers.V1
 {
     using Asp.Versioning;
     using DigitalLearningSolutions.Api.Authentication;
+    using DigitalLearningSolutions.Api.Common;
     using DigitalLearningSolutions.Data.DataServices.SelfAssessmentDataService;
     using DigitalLearningSolutions.Data.DataServices.UserDataService;
     using DigitalLearningSolutions.Data.Models.SelfAssessments;
@@ -51,18 +52,18 @@ namespace DigitalLearningSolutions.Api.Controllers.V1
         /// <response code="403">The Learning Hub account is not linked to a DLS user.</response>
         /// <response code="404">The delegate is not enrolled on a self assessment with this ID.</response>
         [HttpGet("{selfAssessmentId:int}")]
-        [ProducesResponseType(typeof(CurrentSelfAssessment), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(Result<CurrentSelfAssessment>), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(StatusCodes.Status403Forbidden)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
-        public ActionResult<CurrentSelfAssessment> GetSelfAssessment(int selfAssessmentId)
+        public ActionResult<Result<CurrentSelfAssessment>> GetSelfAssessment(int selfAssessmentId)
         {
             // Get the learningHubAuthId from the claims in the validated bearer token
             // (the same claim the Web project reads in Startup.OnTicketReceived).
             var learningHubAuthId = User.GetLearningHubAuthId();
             if (learningHubAuthId == null)
             {
-                return Unauthorized();
+                return Unauthorized(Result.Fail<CurrentSelfAssessment>("The bearer token is missing, invalid or expired, or has no Learning Hub auth ID.", "401"));
             }
 
             // Map the Learning Hub account to the DLS user, as the Web project does at sign in.
@@ -70,15 +71,16 @@ namespace DigitalLearningSolutions.Api.Controllers.V1
             if (candidateUserId == null)
             {
                 // A valid Learning Hub user who has no linked DLS account may not use the DLS API.
-                return Forbid();
+                return StatusCode(StatusCodes.Status403Forbidden, Result.Fail<CurrentSelfAssessment>("The Learning Hub account is not linked to a DLS user.", "403"));
             }
 
-            var selfAssessment = selfAssessmentDataService.GetSelfAssessmentForCandidateById(
-                candidateUserId.Value,
-                selfAssessmentId
-            );
+                var selfAssessment = selfAssessmentDataService.GetSelfAssessmentForCandidateById(
+                    candidateUserId.Value,
+                    selfAssessmentId
+                );
 
-            return selfAssessment == null ? NotFound() : Ok(selfAssessment);
+                return selfAssessment == null ? NotFound(Result.Fail<CurrentSelfAssessment>("The delegate is not enrolled on a self assessment with this ID.", "404")) : Ok(Result<CurrentSelfAssessment>.Ok(selfAssessment));
+            
         }
     }
 }

@@ -1,9 +1,7 @@
 namespace DigitalLearningSolutions.Api.Tests.Controllers.V1
 {
-    using System.Linq;
-    using System.Reflection;
-    using System.Security.Claims;
     using Asp.Versioning;
+    using DigitalLearningSolutions.Api.Common;
     using DigitalLearningSolutions.Api.Controllers.V1;
     using DigitalLearningSolutions.Data.DataServices.SelfAssessmentDataService;
     using DigitalLearningSolutions.Data.DataServices.UserDataService;
@@ -15,6 +13,9 @@ namespace DigitalLearningSolutions.Api.Tests.Controllers.V1
     using Microsoft.AspNetCore.Http;
     using Microsoft.AspNetCore.Mvc;
     using NUnit.Framework;
+    using System.Linq;
+    using System.Reflection;
+    using System.Security.Claims;
 
     public class SelfAssessmentControllerTests
     {
@@ -48,7 +49,9 @@ namespace DigitalLearningSolutions.Api.Tests.Controllers.V1
             var result = controller.GetSelfAssessment(SelfAssessmentId);
 
             // Then
-            result.Result.Should().BeOkObjectResult().ValueAs<CurrentSelfAssessment>().Should().Be(selfAssessment);
+            var okResult = result.Result.Should().BeOkObjectResult().ValueAs<Result<CurrentSelfAssessment>>();
+            okResult.IsSuccess.Should().BeTrue();
+            okResult.Value.Should().Be(selfAssessment);
         }
 
         [Test]
@@ -63,7 +66,7 @@ namespace DigitalLearningSolutions.Api.Tests.Controllers.V1
             var result = controller.GetSelfAssessment(SelfAssessmentId);
 
             // Then
-            result.Result.Should().BeNotFoundResult();
+            result.Result.Should().BeOfType<NotFoundObjectResult>();
         }
 
         [Test]
@@ -76,7 +79,9 @@ namespace DigitalLearningSolutions.Api.Tests.Controllers.V1
             var result = controller.GetSelfAssessment(SelfAssessmentId);
 
             // Then
-            result.Result.Should().BeOfType<ForbidResult>();
+            result.Result.Should().BeOfType<ObjectResult>()
+        .Which.StatusCode.Should().Be(StatusCodes.Status403Forbidden);
+
             A.CallTo(() => selfAssessmentDataService.GetSelfAssessmentForCandidateById(A<int>._, A<int>._))
                 .MustNotHaveHappened();
         }
