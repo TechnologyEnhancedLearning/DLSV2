@@ -24,6 +24,7 @@
   <ItemGroup>
     <!-- Data access (Dapper data services, models and configuration extensions) is shared with the Web project. -->
     <ProjectReference Include="..\DigitalLearningSolutions.Data\DigitalLearningSolutions.Data.csproj" />
+    <ProjectReference Include="..\DigitalLearningSolutions.Web\DigitalLearningSolutions.Web.csproj" />
   </ItemGroup>
 
   <ItemGroup>

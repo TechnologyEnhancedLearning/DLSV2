@@ -3,9 +3,8 @@ namespace DigitalLearningSolutions.Api.Controllers.V1
     using Asp.Versioning;
     using DigitalLearningSolutions.Api.Authentication;
     using DigitalLearningSolutions.Api.Common;
-    using DigitalLearningSolutions.Data.DataServices.SelfAssessmentDataService;
-    using DigitalLearningSolutions.Data.DataServices.UserDataService;
-    using DigitalLearningSolutions.Data.Models.SelfAssessments;
+    using DigitalLearningSolutions.Web.Services;
+    using DigitalLearningSolutions.Web.ViewModels.LearningPortal.SelfAssessments;
     using Microsoft.AspNetCore.Authorization;
     using Microsoft.AspNetCore.Http;
     using Microsoft.AspNetCore.Mvc;
@@ -20,67 +19,75 @@ namespace DigitalLearningSolutions.Api.Controllers.V1
     [ApiController]
     [ApiVersion("1.0")]
     [Authorize]
-    [Route("api/v{version:apiVersion}/[controller]")]
+    [Route("api/v{version:apiVersion}/self-assessments")]
     [Produces("application/json")]
     public class SelfAssessmentController : ControllerBase
     {
-        private readonly ISelfAssessmentDataService selfAssessmentDataService;
-        private readonly IUserDataService userDataService;
+        private readonly ISelfAssessmentService selfAssessmentService;
 
         public SelfAssessmentController(
-            ISelfAssessmentDataService selfAssessmentDataService,
-            IUserDataService userDataService
+            ISelfAssessmentService selfAssessmentService
         )
         {
-            this.selfAssessmentDataService = selfAssessmentDataService;
-            this.userDataService = userDataService;
+            this.selfAssessmentService = selfAssessmentService;
         }
 
+
         /// <summary>
-        /// Gets a self assessment for a delegate.
+        /// Gets the details and configuration of a self-assessment.
         /// </summary>
         /// <remarks>
-        /// This is a secured API and a valid bearer token is required
-        /// as an authentication header while making this request.
-        /// This GET request requires the SelfAssessmentID as an input and it gets the
-        /// basic details of the delegate and associated self assessment.
+        /// Retrieves the self-assessment configuration and details for the specified
+        /// self-assessment ID.
+        ///
+        /// This is a secured endpoint and requires a valid bearer token in the
+        /// Authorization header.
+        ///
+        /// The authenticated user must have a valid Learning Hub authentication ID
+        /// claim. If this claim is missing, the request returns HTTP 401 Unauthorized.
+        ///
+        /// The endpoint retrieves the self-assessment by its ID. No additional
+        /// filtering parameters are supported.
         /// </remarks>
-        /// <param name="selfAssessmentId">The self assessment identifier.</param>
-        /// <returns>The requested self assessment as JSON.</returns>
-        /// <response code="200">The self assessment for the signed in delegate.</response>
-        /// <response code="401">The bearer token is missing, invalid or expired, or has no Learning Hub auth ID.</response>
-        /// <response code="403">The Learning Hub account is not linked to a DLS user.</response>
-        /// <response code="404">The delegate is not enrolled on a self assessment with this ID.</response>
+        /// <param name="selfAssessmentId">
+        /// The unique identifier of the self-assessment to retrieve.
+        /// </param>
+        /// <returns>
+        /// The self-assessment details and configuration as a
+        /// <see cref="SelfAssessmentViewModel"/>.
+        /// </returns>
+        /// <response code="200">
+        /// Returns the self-assessment details and configuration.
+        /// </response>
+        /// <response code="401">
+        /// The bearer token is missing, invalid or expired, or the authenticated
+        /// user does not have a Learning Hub authentication ID.
+        /// </response>
+        /// <response code="404">
+        /// No self-assessment exists with the specified ID.
+        /// </response>
         [HttpGet("{selfAssessmentId:int}")]
-        [ProducesResponseType(typeof(Result<CurrentSelfAssessment>), StatusCodes.Status200OK)]
-        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
-        [ProducesResponseType(StatusCodes.Status403Forbidden)]
-        [ProducesResponseType(StatusCodes.Status404NotFound)]
-        public ActionResult<Result<CurrentSelfAssessment>> GetSelfAssessment(int selfAssessmentId)
+        [ProducesResponseType(typeof(Result<SelfAssessmentViewModel>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(Result<SelfAssessmentViewModel>), StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(typeof(Result<SelfAssessmentViewModel>), StatusCodes.Status404NotFound)]
+        public ActionResult<Result<SelfAssessmentViewModel>> GetSelfAssessment(int selfAssessmentId)
         {
             // Get the learningHubAuthId from the claims in the validated bearer token
             // (the same claim the Web project reads in Startup.OnTicketReceived).
             var learningHubAuthId = User.GetLearningHubAuthId();
             if (learningHubAuthId == null)
             {
-                return Unauthorized(Result.Fail<CurrentSelfAssessment>("The bearer token is missing, invalid or expired, or has no Learning Hub auth ID.", "401"));
+                return Unauthorized(Result.Fail<SelfAssessmentViewModel>("The bearer token is missing, invalid or expired, or has no Learning Hub auth ID.", "401"));
             }
 
-            // Map the Learning Hub account to the DLS user, as the Web project does at sign in.
-            var candidateUserId = userDataService.GetUserIdFromLearningHubAuthId(learningHubAuthId.Value);
-            if (candidateUserId == null)
+            var selfAssessment = selfAssessmentService.GetSelfAssessmentById(selfAssessmentId);
+            if (selfAssessment == null)
             {
-                // A valid Learning Hub user who has no linked DLS account may not use the DLS API.
-                return StatusCode(StatusCodes.Status403Forbidden, Result.Fail<CurrentSelfAssessment>("The Learning Hub account is not linked to a DLS user.", "403"));
+                return NotFound(Result.Fail<SelfAssessmentViewModel>("No self-assessment exists with the specified ID.", "404"));
             }
 
-                var selfAssessment = selfAssessmentDataService.GetSelfAssessmentForCandidateById(
-                    candidateUserId.Value,
-                    selfAssessmentId
-                );
-
-                return selfAssessment == null ? NotFound(Result.Fail<CurrentSelfAssessment>("The delegate is not enrolled on a self assessment with this ID.", "404")) : Ok(Result<CurrentSelfAssessment>.Ok(selfAssessment));
-            
+            return Ok(Result<SelfAssessmentViewModel>.Ok(new SelfAssessmentViewModel(selfAssessment)));
         }
+
     }
 }
