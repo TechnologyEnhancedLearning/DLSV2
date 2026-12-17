@@ -1,6 +1,7 @@
 ﻿namespace DigitalLearningSolutions.Web.Controllers.CompetencyAssessmentsController
 {
     using System;
+    using DigitalLearningSolutions.Data.Constants;
     using DigitalLearningSolutions.Data.Enums;
     using DigitalLearningSolutions.Data.Extensions;
     using DigitalLearningSolutions.Data.Models.CompetencyAssessments;
@@ -10,7 +11,7 @@
     using DigitalLearningSolutions.Web.Helpers;
     using DigitalLearningSolutions.Web.Models.Enums;
     using DigitalLearningSolutions.Web.ViewModels.CompetencyAssessments;
-    using DigitalLearningSolutions.Web.ViewModels.LearningPortal.SelfAssessments;
+    using DigitalLearningSolutions.Web.ViewModels.Common;
     using DocumentFormat.OpenXml.EMMA;
     using GDS.MultiPageFormData.Enums;
     using Microsoft.AspNetCore.Mvc;
@@ -34,6 +35,10 @@
             var adminId = GetAdminID();
             var isWorkforceManager = GetIsWorkforceManager() | GetIsFrameworkDeveloper();
             var isWorkforceContributor = GetIsWorkforceContributor() | GetIsFrameworkContributor();
+            var canViewMyCompetencyAssessmentsTab = GetIsFrameworkDeveloper() |
+                GetIsWorkforceManager() | GetIsWorkforceContributor();
+            //if (!canViewMyCompetencyAssessmentsTab && tabname != "All")
+            //    return RedirectToAction("ViewCompetencyAssessments", "CompetencyAssessments", new { tabname = "All" });
             IEnumerable<CompetencyAssessment> competencyAssessments;
             if (tabname == "All")
             {
@@ -41,7 +46,7 @@
             }
             else
             {
-                if (!isWorkforceContributor && !isWorkforceManager)
+                if (!canViewMyCompetencyAssessmentsTab)
                 {
                     return RedirectToAction("ViewCompetencyAssessments", "CompetencyAssessments", new { tabname = "All" });
                 }
@@ -92,6 +97,7 @@
             CompetencyAssessmentsViewModel? model = new CompetencyAssessmentsViewModel(
                 isWorkforceManager,
                 isWorkforceContributor,
+                canViewMyCompetencyAssessmentsTab,
                 allCompetencyAssessments,
                 myCompetencyAssessments,
                 currentTab
@@ -159,7 +165,11 @@
                         return View("Name", competencyAssessmentBase);
                     }
                     competencyAssessmentId = competencyAssessmentService.InsertCompetencyAssessment(adminId, userCentreId, competencyAssessmentBase.CompetencyAssessmentName.Trim(), frameworkId);
-                    if (frameworkId.HasValue && frameworkId.Value != 0) return RedirectToAction("CompetencyAssessmentFeatures", new { competencyAssessmentId, frameworkId });
+                    if (frameworkId.HasValue && frameworkId.Value != 0)
+                    {
+                        competencyAssessmentService.UpdateFrameworkLinksTaskStatus(competencyAssessmentId, false, null);
+                        return RedirectToAction("CompetencyAssessmentFeatures", new { competencyAssessmentId, frameworkId });
+                    }
                 }
                 else
                 {
@@ -586,15 +596,15 @@
                     foreach (var competency in group.FrameworkCompetencies)
                         competency.CompetencyFlags = competencyFlags.Where(f => f.CompetencyId == competency.CompetencyID);
                 }
-                var models = new AddCompetenciesViewModel(competencyAssessmentBase, groupedCompetencies, ungroupedCompetencies, frameworkId, framework.FrameworkName, model.SelectedCompetencyIds);
+                var models = new AddCompetenciesViewModel(competencyAssessmentBase, groupedCompetencies, ungroupedCompetencies, frameworkId, framework.FrameworkName, model.SelectedFrameworkCompetencyIds);
                 ModelState.Clear();
-                ModelState.AddModelError("SelectedCompetencyIds", $"You must select at least one {models.VocabularySingular}");
+                ModelState.AddModelError("SelectedFrameworkCompetencyIds", $"You must select at least one {models.VocabularySingular}");
                 ViewBag.RequiredCheckboxMessage = "You must select at least one " + models.VocabularySingular;
                 return View("AddCompetencies", models);
             }
-            if (model.SelectedCompetencyIds != null)
+            if (model.SelectedFrameworkCompetencyIds != null)
             {
-                competencyAssessmentService.InsertCompetenciesIntoAssessmentFromFramework(model.SelectedCompetencyIds, frameworkId, competencyAssessmentId);
+                competencyAssessmentService.InsertCompetenciesIntoAssessmentFromFramework(model.SelectedFrameworkCompetencyIds, frameworkId, competencyAssessmentId);
             }
             var competencyAssessmentTaskStatus = competencyAssessmentService.GetCompetencyAssessmentTaskStatus(competencyAssessmentId, null);
             if (competencyAssessmentTaskStatus.SelectCompetenciesTaskStatus != true)
@@ -716,11 +726,11 @@
         [Route("/Self-Assessment/{competencyAssessmentId}/{vocabularyPlural}/Optional/Select")]
         public IActionResult SelectOptionalCompetencies(SelectOptionalCompetenciesFormData model)
         {
+            var competencies = competencyAssessmentService.GetCompetenciesForCompetencyAssessment(model.ID);
             if (!ModelState.IsValid)
             {
                 var adminId = GetAdminID();
                 var competencyAssessmentBase = competencyAssessmentService.GetCompetencyAssessmentBaseById(model.ID, adminId);
-                var competencies = competencyAssessmentService.GetCompetenciesForCompetencyAssessment(model.ID);
                 var competencyIds = competencies.Select(c => c.CompetencyID).ToArray();
                 var competencyFlags = frameworkService.GetSelectedCompetencyFlagsByCompetecyIds(competencyIds);
                 foreach (var competency in competencies)
@@ -728,8 +738,30 @@
                 var viewModel = new SelectOptionalCompetenciesViewModel(competencyAssessmentBase, competencies, model.TaskStatus);
                 return View("SelectOptionalCompetencies", viewModel);
             }
-            competencyAssessmentService.UpdateOptionalCompetenciesInAssessment(model.ID, model.GroupIds ?? [], model.SelectedCompetencyIds ?? []);
-            competencyAssessmentService.UpdateMinimumOptionalCompetencies(model.ID, 0);
+            var competencyGroupIds = competencies
+             .Where(c => c.Optional == true && c.GroupOptionalCompetencies)
+             .Select(c => c.GroupId)
+             .Distinct()
+             .ToList();
+            var selectedGroupIds = model.GroupIds ?? [];
+            var selectedCompetencyIds = model.SelectedCompetencyIds ?? [];
+            var unselectedGroupCompetencyIds = competencies
+             .Where(c => c.Optional == true &&
+             !c.GroupOptionalCompetencies)
+             .Select(c => c.StructureId)
+             .Distinct()
+             .ToList();
+            if (competencyGroupIds.Except(selectedGroupIds).Any() ||
+                selectedGroupIds.Except(competencyGroupIds).Any() ||
+                selectedCompetencyIds.Except(unselectedGroupCompetencyIds).Any() ||
+                unselectedGroupCompetencyIds.Except(selectedCompetencyIds).Any())
+            {
+                competencyAssessmentService.UpdateOptionalCompetenciesInAssessment(
+                    model.ID,
+                    model.GroupIds ?? [],
+                    model.SelectedCompetencyIds ?? []);
+                competencyAssessmentService.UpdateMinimumOptionalCompetencies(model.ID, 0);
+            }
             return RedirectToAction("ManageOptionalCompetencies", new { competencyAssessmentId = model.ID, vocabularyPlural = model.VocabularyPlural });
         }
         [HttpGet]
@@ -775,9 +807,16 @@
         }
         [HttpPost]
         [Route("/Self-Assessment/{competencyAssessmentId}/{vocabularyPlural}/Optional/LearnerPrompt")]
-        public IActionResult SetOptionalCompetencyLearnerPrompt(SetOptionalCompetencyLearnerPromptFormData model)
+        public IActionResult SetOptionalCompetencyLearnerPrompt(SetOptionalCompetencyLearnerPromptViewModel model)
         {
-            
+            model.ManageOptionalCompetenciesPrompt = string.IsNullOrWhiteSpace(model.ManageOptionalCompetenciesPrompt)
+                ? null : SanitizerHelper.SanitizeHtmlData(model.ManageOptionalCompetenciesPrompt);
+            if (model.ManageOptionalCompetenciesPrompt?.Length > 2000)
+            {
+                ModelState.AddModelError(nameof(model.ManageOptionalCompetenciesPrompt),
+                    "The formatted content exceeds the 2,000 character limit. Reduce the content or formatting to 2,000 characters or fewer.");
+                return View("SetOptionalCompetencyLearnerPrompt", model);
+            }
             competencyAssessmentService.UpdateManageOptionalCompetenciesPrompt(model.ID, model.ManageOptionalCompetenciesPrompt);
             return RedirectToAction("ManageOptionalCompetencies", new { competencyAssessmentId = model.ID, vocabularyPlural = model.VocabularyPlural });
         }
@@ -786,16 +825,16 @@
         public IActionResult CompetencyAssessmentFeatures(int competencyAssessmentId, int? frameworkId = null)
         {
             var adminId = GetAdminID();
-            var data = GetcompetencyAssessmentFeaturesData();
-            if (!string.IsNullOrEmpty(data.CompetencyAssessmentName)) return View(data);
             var competencyAssessmentBase = competencyAssessmentService.GetCompetencyAssessmentBaseById(competencyAssessmentId, adminId);
             var result = ValidateCompetencyAssessmentAndRole(competencyAssessmentId, adminId, "Competency Assessment Features", competencyAssessmentBase);
             if (result.StatusCode != 200)
                 return result;
-            var baseModel = new CompetencyAssessmentFeaturesViewModel(competencyAssessmentBase.ID,
-                competencyAssessmentBase.CompetencyAssessmentName,
-                competencyAssessmentBase.UserRole,
-                frameworkId);
+            var data = GetcompetencyAssessmentFeaturesData();
+            data.ID = competencyAssessmentBase.ID;
+            data.CompetencyAssessmentName = competencyAssessmentBase.CompetencyAssessmentName;
+            data.UserRole = competencyAssessmentBase.UserRole;
+            data.FrameworkId = frameworkId;
+            var baseModel = new CompetencyAssessmentFeaturesViewModel(data);
             return View(baseModel);
         }
         [HttpPost]
@@ -832,10 +871,17 @@
             data.AllframeworkCompetenciesStatus);
             if (!features) return RedirectToAction("StatusCode", "LearningSolutions", new { code = 500 });
             competencyAssessmentService.UpdateSelfAssessmentFromFramework(data.ID, data.FrameworkId);
-            competencyAssessmentService.InsertIntoSelfAssessmentCollaboratorsFromFrameworkCollaborators(data.ID, data.FrameworkId);
-            var insertSelfAssessmentGroupedCompetencies = competencyAssessmentService.InsertSelfAssessmentGroupedCompetencies(data.ID, data.FrameworkId);
-            var insertSelfAssessmentUngroupedCompetencies = competencyAssessmentService.InsertSelfAssessmentUngroupedCompetencies(data.ID, data.FrameworkId);
-            if (!insertSelfAssessmentGroupedCompetencies) return RedirectToAction("StatusCode", "LearningSolutions", new { code = 500 });
+
+            if (data.WorkingGroupStatus)
+                competencyAssessmentService.InsertIntoSelfAssessmentCollaboratorsFromFrameworkCollaborators(data.ID, data.FrameworkId);
+
+            if (data.AllframeworkCompetenciesStatus)
+            {
+                var insertSelfAssessmentGroupedCompetencies = competencyAssessmentService.InsertSelfAssessmentGroupedCompetencies(data.ID, data.FrameworkId);
+                var insertSelfAssessmentUngroupedCompetencies = competencyAssessmentService.InsertSelfAssessmentUngroupedCompetencies(data.ID, data.FrameworkId);
+                if (!insertSelfAssessmentGroupedCompetencies) return RedirectToAction("StatusCode", "LearningSolutions", new { code = 500 });
+            }
+
             multiPageFormService.ClearMultiPageFormData(MultiPageFormDataFeature.AddCustomWebForm("AssessmentFeaturesDataCWF"), TempData);
             TempData.Clear();
             return RedirectToAction("ManageCompetencyAssessment", new { competencyAssessmentId = competency.ID, competency.FrameworkId });
@@ -917,41 +963,32 @@
         [Route("/Self-Assessment/{competencyAssessmentId}/{actionName}")]
         public IActionResult AssessmentWorkingGroup(WorkingGroupCollaboratorsViewModel model, bool canModify, string actionName)
         {
-            int? centreID = GetCentreId();
-
             if (actionName == "Collaborators")
             {
-                var collaboratorId = competencyAssessmentService.AddCollaboratorToCompetencyAssessment(model.CompetencyAssessmentID, model.UserEmail, canModify, centreID);
-                if (collaboratorId > 0)
-                {
-                    selfAssessmentNotificationService.SendCompetencyAssessmentCollaboratorInvite(collaboratorId, GetAdminID());
-                }
-                else
-                {
-                    if (collaboratorId == -3)
-                    {
-                        TempData["CompetencyAssessmentError"] = "Email address should not be empty";
+                var adminId = GetAdminID();
+                var competencyAssessmentBase = competencyAssessmentService.GetCompetencyAssessmentBaseById(model.CompetencyAssessmentID, adminId);
+                var result = ValidateCompetencyAssessmentAndRole(model.CompetencyAssessmentID, adminId, "Assessment Working Group", competencyAssessmentBase);
+                if (result.StatusCode != 200)
+                    return result;
+                if (competencyAssessmentBase!.UserRole < 2)
+                    return StatusCode(403);
 
-                    }
-                    else if (collaboratorId == -2)
-                    {
-                        TempData["CompetencyAssessmentError"] = $"A user with the email address has been previously added";
-                    }
-                    else if (collaboratorId == -4)
-                    {
-                        TempData["CompetencyAssessmentError"] = $"The email address must match a registered DLS Admin account";
-                    }
-                    else if (collaboratorId == -5)
-                    {
-                        TempData["CompetencyAssessmentError"] = $"The owner cannot be the collaborator of the competency assessment.";
-                    }
-                    else
-                    {
-                        TempData["CompetencyAssessmentError"] = "User not added,Kindly try again;";
-                    }
+                var collaboratorId = competencyAssessmentService.AddCollaboratorToCompetencyAssessment(model.CompetencyAssessmentID, model.UserEmail, canModify);
+                if (collaboratorId == CollaboratorResultCodes.AdminAccountSelectionRequired)
+                {
+                    // The email has an admin account at more than one centre, so ask which one to add.
+                    var selectModel = new SelectAdminAccountViewModel(
+                        model.CompetencyAssessmentID,
+                        competencyAssessmentBase.CompetencyAssessmentName,
+                        model.UserEmail!.Trim(),
+                        canModify,
+                        actionName,
+                        userService.GetActiveAdminAccountsByEmail(model.UserEmail)
+                    );
+                    return View("SelectCollaboratorAccount", selectModel);
                 }
-                return RedirectToAction("AssessmentWorkingGroup", "CompetencyAssessments", new { model.CompetencyAssessmentID, actionName = actionName });
 
+                return HandleAddCompetencyAssessmentCollaboratorResult(collaboratorId, model.CompetencyAssessmentID, actionName);
             }
             else if (actionName == "CollaboratorReview")
             {
@@ -1132,6 +1169,59 @@
 
             var newModel = new OptionsLabelsViewModel(data);
             return RedirectToAction("OptionsLabels", "CompetencyAssessments", new { model.CompetencyAssessmentID, step = newModel.CurrentStep });
+        }
+
+        [HttpPost]
+        [Route("/Self-Assessment/{competencyAssessmentId}/Collaborators/SelectAccount")]
+        public IActionResult SelectCollaboratorAccount(int competencyAssessmentId, SelectAdminAccountViewModel model)
+        {
+            var adminId = GetAdminID();
+            var competencyAssessmentBase = competencyAssessmentService.GetCompetencyAssessmentBaseById(competencyAssessmentId, adminId);
+            var result = ValidateCompetencyAssessmentAndRole(competencyAssessmentId, adminId, "Select collaborator account", competencyAssessmentBase);
+            if (result.StatusCode != 200)
+                return result;
+            if (competencyAssessmentBase!.UserRole < 2)
+                return StatusCode(403);
+
+            var actionName = string.IsNullOrWhiteSpace(model.ActionName) ? "Collaborators" : model.ActionName;
+            model.EntityId = competencyAssessmentId;
+            model.EntityName = competencyAssessmentBase.CompetencyAssessmentName;
+            model.ActionName = actionName;
+
+            if (!ModelState.IsValid)
+            {
+                model.AdminAccounts = userService.GetActiveAdminAccountsByEmail(model.Email);
+                if (!model.AdminAccounts.Any())
+                {
+                    TempData["CompetencyAssessmentError"] = CollaboratorResultMessageHelper.GetErrorMessage(CollaboratorResultCodes.NoActiveAdminAccount, "self-assessment");
+                    return RedirectToAction("AssessmentWorkingGroup", "CompetencyAssessments", new { competencyAssessmentId, actionName });
+                }
+                return View("SelectCollaboratorAccount", model);
+            }
+
+            var collaboratorId = competencyAssessmentService.AddCollaboratorToCompetencyAssessment(competencyAssessmentId, model.Email, model.CanModify, model.SelectedAdminId);
+            return HandleAddCompetencyAssessmentCollaboratorResult(collaboratorId, competencyAssessmentId, actionName);
+        }
+
+        private IActionResult HandleAddCompetencyAssessmentCollaboratorResult(int collaboratorId, int competencyAssessmentId, string actionName)
+        {
+            if (collaboratorId > 0)
+            {
+                try
+                {
+                    selfAssessmentNotificationService.SendCompetencyAssessmentCollaboratorInvite(collaboratorId, GetAdminID());
+                }
+                catch (Exception ex)
+                {
+                    // The collaborator has been added; a failed notification should not lose that.
+                    logger.LogError(ex, $"Failed to send self assessment collaborator invite. collaboratorId: {collaboratorId}, competencyAssessmentId: {competencyAssessmentId}");
+                }
+            }
+            else
+            {
+                TempData["CompetencyAssessmentError"] = CollaboratorResultMessageHelper.GetErrorMessage(collaboratorId, "self-assessment");
+            }
+            return RedirectToAction("AssessmentWorkingGroup", "CompetencyAssessments", new { competencyAssessmentId, actionName });
         }
 
         public IActionResult RemoveCollaborator(int competencyAssessmentId, int id, string actionName)
@@ -1370,14 +1460,15 @@
         public IActionResult SupervisorSignoffDeclaration(SupervisorSignoffDeclarationViewModel viewModel)
         {
             if (viewModel == null) return RedirectToAction("StatusCode", "LearningSolutions", new { code = 403 });
+            viewModel.CustomText = string.IsNullOrWhiteSpace(viewModel.CustomText) ? null : SanitizerHelper.SanitizeHtmlData(viewModel.CustomText);
             if (viewModel.DeclarationValue == 1 && string.IsNullOrWhiteSpace(viewModel.CustomText))
             {
                 ModelState.AddModelError(nameof(viewModel.CustomText), "Please enter the custom declaration text");
                 return View(viewModel);
             }
-            else if (viewModel.DeclarationValue == 1 && viewModel.CustomText.Length > 2000)
+            else if (viewModel.DeclarationValue == 1 && viewModel.CustomText.Length > 3000)
             {
-                ModelState.AddModelError(nameof(viewModel.CustomText), "Declaration text must be 2000 characters or fewer");
+                ModelState.AddModelError(nameof(viewModel.CustomText), "The formatted content exceeds the 3,000 character limit. Reduce the content or formatting to 3,000 characters or fewer.");
                 return View(viewModel);
             }
 
@@ -1428,14 +1519,15 @@
         public IActionResult LearnerSignoffDeclaration(LearnerSignoffDeclarationViewModel viewModel)
         {
             if (viewModel == null) return RedirectToAction("StatusCode", "LearningSolutions", new { code = 403 });
+            viewModel.CustomText = string.IsNullOrWhiteSpace(viewModel.CustomText) ? null : SanitizerHelper.SanitizeHtmlData(viewModel.CustomText);
             if (viewModel.DeclarationValue == 1 && string.IsNullOrWhiteSpace(viewModel.CustomText))
             {
                 ModelState.AddModelError(nameof(viewModel.CustomText), "Please enter the custom declaration text");
                 return View(viewModel);
             }
-            else if (viewModel.DeclarationValue == 1 && viewModel.CustomText.Length > 2000)
+            else if (viewModel.DeclarationValue == 1 && viewModel.CustomText.Length > 3000)
             {
-                ModelState.AddModelError(nameof(viewModel.CustomText), "Declaration text must be 2000 characters or fewer");
+                ModelState.AddModelError(nameof(viewModel.CustomText), "The formatted content exceeds the 3,000 character limit. Reduce the content or formatting to 3,000 characters or fewer.");
                 return View(viewModel);
             }
 
@@ -1695,18 +1787,19 @@
             if (result.StatusCode != 200)
                 return result;
 
+            var reqiured = competencyAssessmentService.CheckIfSelfAssessmenthaveRequiredCompetency(competencyAssessmentId);
+            if (!reqiured)
+            {
+
+                ModelState.Clear();
+                ModelState.AddModelError("HasCompetencies", $"To preview this self-assessment, you must include some competencies that are not marked as optional.");
+                bool hasCompetencies = competencyAssessmentService.GetCompetenciesForCompetencyAssessment(competencyAssessmentId).Any();
+                var competencyAssessmentTaskStatus = competencyAssessmentService.GetCompetencyAssessmentTaskStatus(competencyAssessmentId, null);
+                var model = new ManageCompetencyAssessmentViewModel(competencyAssessmentBase, competencyAssessmentTaskStatus, hasCompetencies);
+                return View("ManageCompetencyAssessment", model);
+            }
             if (selfAssessmentService.CanDelegateAccessSelfAssessment(userId, competencyAssessmentId, centreId))
             {
-                var selfAssessment = selfAssessmentService.GetSelfAssessmentForCandidateById(userId, competencyAssessmentId);
-                if (selfAssessment == null)
-                {
-                    ModelState.Clear();
-                    ModelState.AddModelError("HasCompetencies", $"To preview this self-assessment, you must include some competencies that are not marked as optional.");
-                    bool hasCompetencies = competencyAssessmentService.GetCompetenciesForCompetencyAssessment(competencyAssessmentId).Any();
-                    var competencyAssessmentTaskStatus = competencyAssessmentService.GetCompetencyAssessmentTaskStatus(competencyAssessmentId, null);
-                    var model = new ManageCompetencyAssessmentViewModel(competencyAssessmentBase, competencyAssessmentTaskStatus, hasCompetencies);
-                    return View("ManageCompetencyAssessment", model);
-                }
                 return RedirectToAction("SelfAssessment", "LearningPortal", new { selfAssessmentId = competencyAssessmentId });
             }
             else
@@ -1849,7 +1942,11 @@
 
             return RedirectToAction("ManageCompetencyAssessment", new { competencyAssessmentId = model.CompetencyAssessmentId });
         }
-
+        public IActionResult CancelCompetencyAssessment(int competencyAssessmentId, int frameworkId)
+        {
+            competencyAssessmentService.CancelCompetencyAssessment(competencyAssessmentId, frameworkId);
+            return RedirectToAction("ViewFramework", "Frameworks", new { frameworkId, tabname = "Structure" });
+        }
         private void SetManagesupervisionData(ManagesupervisionViewModel data)
         {
             multiPageFormService.SetMultiPageFormData(

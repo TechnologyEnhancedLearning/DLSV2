@@ -5,7 +5,9 @@
     using System.Data;
     using System.Linq;
     using Dapper;
+    using DigitalLearningSolutions.Data.Constants;
     using DigitalLearningSolutions.Data.Extensions;
+    using DigitalLearningSolutions.Data.Helpers;
     using DigitalLearningSolutions.Data.Models.Common;
     using DigitalLearningSolutions.Data.Models.Email;
     using DigitalLearningSolutions.Data.Models.Frameworks;
@@ -50,6 +52,7 @@
         IEnumerable<CollaboratorDetail> GetCollaboratorsForFrameworkId(int frameworkId);
 
         CollaboratorNotification? GetCollaboratorNotification(int id, int invitedByAdminId);
+        bool CheckIfEmailExistAsCollaboratorsOrReviewer(int frameworkId, string email);
 
         //  Competencies/groups:
         IEnumerable<FrameworkCompetencyGroup> GetFrameworkCompetencyGroups(int frameworkId, int? assessmentId);
@@ -135,7 +138,7 @@
 
         int InsertFrameworkCompetency(int competencyId, int? frameworkCompetencyGroupID, int adminId, int frameworkId, bool addDefaultQuestions = true);
 
-        int AddCollaboratorToFramework(int frameworkId, string userEmail, bool canModify, int? centreID);
+        int AddCollaboratorToFramework(int frameworkId, string? userEmail, bool canModify, int? selectedAdminId = null);
 
         int AddCustomFlagToFramework(int frameworkId, string flagName, string flagGroup, string flagTagClass);
         void UpdateFrameworkCustomFlag(int frameworkId, int id, string flagName, string flagGroup, string flagTagClass);
@@ -269,7 +272,7 @@
         void DeleteCompetencyLearningResource(int competencyLearningResourceId, int adminId);
         void UpdateFrameworkCompetencyFrameworkCompetencyGroup(int? competencyGroupId, int frameworkCompetencyGroupId, int adminId);
 
-        void ChangeFrameworkOwner(int frameworkId, string newOwnerEmail, int updatedByAdminId);
+        void ChangeFrameworkOwner(int frameworkId, string newOwnerEmail, int updatedByAdminId, int? selectedAdminId = null);
         IEnumerable<int> GetAdminIdsForUserId(int userId);
 
     }
@@ -281,7 +284,8 @@
             FrameworkName,
             OwnerAdminID,
             (SELECT Forename + ' ' + Surname + (CASE WHEN Active = 1 THEN '' ELSE ' (Inactive)' END) AS Expr1 FROM AdminUsers WHERE (AdminID = FW.OwnerAdminID)) AS Owner,
-            BrandID,
+            FW.BrandID,
+            b.BrandID,
             FW.CategoryID,
             TopicID,
             CreatedDate,
@@ -333,7 +337,10 @@
 
         private const string FrameworkTables =
             @"Frameworks AS FW INNER JOIN AdminAccounts AS aa ON aa.ID = fw.OwnerAdminID
-                LEFT OUTER JOIN FrameworkCollaborators AS fwc ON fwc.FrameworkID = FW.ID AND fwc.AdminID = @adminId AND COALESCE(IsDeleted, 0) = 0 ";
+                LEFT OUTER JOIN FrameworkCollaborators AS fwc ON fwc.FrameworkID = FW.ID AND fwc.AdminID = @adminId AND COALESCE(fwc.IsDeleted, 0) = 0
+                LEFT OUTER JOIN Brands AS b ON b.BrandID = FW.BrandID
+                LEFT OUTER JOIN CourseCategories AS cc ON cc.CourseCategoryID = FW.CategoryID
+                LEFT OUTER JOIN CourseTopics AS ct ON ct.CourseTopicID = FW.TopicID";
 
         private const string AssessmentQuestionFields =
             @"SELECT AQ.ID, AQ.Question, AQ.MinValue, AQ.MaxValue, AQ.AssessmentQuestionInputTypeID, AQI.InputTypeName, AQ.AddedByAdminId, CASE WHEN AQ.AddedByAdminId = @adminId THEN 1 ELSE 0 END AS UserIsOwner, AQ.CommentsPrompt, AQ.CommentsHint";
@@ -372,7 +379,7 @@
             );
         }
 
-        public BaseFramework GetBaseFrameworkByFrameworkId(int frameworkId, int adminId)
+        public BaseFramework? GetBaseFrameworkByFrameworkId(int frameworkId, int adminId)
         {
             return connection.QueryFirstOrDefault<BaseFramework>(
                 $@"SELECT {BaseFrameworkFields}
@@ -382,7 +389,7 @@
             );
         }
 
-        public BrandedFramework GetBrandedFrameworkByFrameworkId(int frameworkId, int adminId)
+        public BrandedFramework? GetBrandedFrameworkByFrameworkId(int frameworkId, int adminId)
         {
             return connection.QueryFirstOrDefault<BrandedFramework>(
                 $@"SELECT {BaseFrameworkFields} {BrandedFrameworkFields}
@@ -418,13 +425,17 @@
 
         public IEnumerable<CompetencyFlag> GetSelectedCompetencyFlagsByCompetecyIds(int[] ids)
         {
-            var commaSeparatedIds = String.Join(',', ids.Distinct());
-            var competencyIdFilter = ids.Count() > 0 ? $"cf.CompetencyID IN ({commaSeparatedIds})" : "1=1";
+            if (ids == null || ids.Length == 0)
+            {
+                return Enumerable.Empty<CompetencyFlag>();
+            }
+
             return connection.Query<CompetencyFlag>(
                 $@"SELECT CompetencyId, Selected, {FlagFields}
-	                FROM CompetencyFlags AS cf
-	                INNER JOIN Flags AS fl ON cf.FlagID = fl.ID
-                    WHERE cf.Selected = 1 AND {competencyIdFilter}"
+                    FROM CompetencyFlags AS cf
+                    INNER JOIN Flags AS fl ON cf.FlagID = fl.ID
+                    WHERE cf.Selected = 1 AND cf.CompetencyID IN @competencyIds",
+                new { competencyIds = ids.Distinct().ToArray() }
             );
         }
 
@@ -537,12 +548,13 @@
                 return new BrandedFramework();
             }
 
-            return connection.QueryFirstOrDefault<BrandedFramework>(
+            var framework = connection.QueryFirstOrDefault<BrandedFramework>(
                 $@"SELECT {BaseFrameworkFields}
                       FROM {FrameworkTables}
                       WHERE FrameworkName = @frameworkName AND OwnerAdminID = @adminId",
                 new { frameworkName, adminId }
             );
+            return framework ?? new BrandedFramework();
         }
 
         public BrandedFramework? UpdateFrameworkBranding(
@@ -753,9 +765,11 @@
                         1 AS CanModify,
                         au.Email AS UserEmail,
                         au.Active AS UserActive,
-                        'Owner' AS FrameworkRole
+                        'Owner' AS FrameworkRole,
+                        ct.CentreName
                     FROM Frameworks AS fw
                     INNER JOIN AdminUsers AS au ON fw.OwnerAdminID = au.AdminID
+                    LEFT OUTER JOIN Centres AS ct ON ct.CentreID = au.CentreID
                     WHERE (fw.ID = @FrameworkID)
                     UNION ALL
                     SELECT
@@ -765,23 +779,26 @@
                         CanModify,
                         UserEmail,
                         au.Active AS UserActive,
-                        CASE WHEN CanModify = 1 THEN 'Contributor' ELSE 'Reviewer' END AS FrameworkRole
+                        CASE WHEN CanModify = 1 THEN 'Contributor' ELSE 'Reviewer' END AS FrameworkRole,
+                        ct.CentreName
                     FROM FrameworkCollaborators fc
                     INNER JOIN AdminUsers AS au ON fc.AdminID = au.AdminID
                     AND fc.IsDeleted = 0
+                    LEFT OUTER JOIN Centres AS ct ON ct.CentreID = au.CentreID
                     WHERE (FrameworkID = @FrameworkID)",
                 new { frameworkId }
             );
         }
 
-        public int AddCollaboratorToFramework(int frameworkId, string? userEmail, bool canModify, int? centreID)
+        public int AddCollaboratorToFramework(int frameworkId, string? userEmail, bool canModify, int? selectedAdminId)
         {
-            if (userEmail is null || userEmail.Length == 0)
+            userEmail = userEmail?.Trim();
+            if (string.IsNullOrEmpty(userEmail))
             {
                 logger.LogWarning(
                     $"Not adding collaborator to framework as it failed server side valiidation. frameworkId: {frameworkId}, userEmail: {userEmail}, canModify:{canModify}"
                 );
-                return -3;
+                return CollaboratorResultCodes.EmailMissing;
             }
 
             var existingId = connection.QuerySingle<int>(
@@ -793,24 +810,23 @@
             );
             if (existingId > 0)
             {
-                return -2;
-            }
-
-            var adminId = (int?)connection.ExecuteScalar(
-                @"SELECT TOP 1 AdminID FROM AdminUsers WHERE Email = @userEmail AND Active = 1 ORDER BY CASE WHEN CentreID = @centreID THEN 0 ELSE 1 END",
-                new { userEmail, centreID }
-            );
-            if (adminId is null)
-            {
-                return -4;
+                return CollaboratorResultCodes.AlreadyCollaborator;
             }
 
             var ownerEmail = (string?)connection.ExecuteScalar(@"SELECT AU.Email FROM Frameworks F
                 INNER JOIN AdminUsers AU ON AU.AdminID=F.OwnerAdminID
                 WHERE F.ID=@frameworkId", new { frameworkId });
-            if (ownerEmail == userEmail)
+            if (string.Equals(ownerEmail, userEmail, StringComparison.OrdinalIgnoreCase))
             {
-                return -5;
+                return CollaboratorResultCodes.IsOwner;
+            }
+
+            // Resolve the admin account last, so that the user is only asked to choose
+            // between accounts once every other validation has passed.
+            var adminId = AdminAccountResolver.ResolveActiveAdminId(connection, userEmail, selectedAdminId);
+            if (adminId < 0)
+            {
+                return adminId;
             }
 
             var numberOfAffectedRows = connection.Execute(
@@ -823,7 +839,7 @@
                 logger.LogWarning(
                     $"Not inserting framework collaborator as db insert failed. AdminId: {adminId}, userEmail: {userEmail}, frameworkId: {frameworkId}, canModify: {canModify}"
                 );
-                return -1;
+                return CollaboratorResultCodes.InsertFailed;
             }
 
             if (adminId > 0)
@@ -851,7 +867,9 @@
                 new { frameworkId, id }
             );
             connection.Execute(
-                @"UPDATE FrameworkCollaborators SET IsDeleted=1 WHERE (FrameworkID = @frameworkId) AND (ID = @id);UPDATE AdminUsers SET IsFrameworkContributor = 0 WHERE AdminID = @adminId AND AdminID NOT IN (SELECT DISTINCT AdminID FROM FrameworkCollaborators);",
+                @"UPDATE FrameworkCollaborators SET IsDeleted=1 WHERE (FrameworkID = @frameworkId) AND (ID = @id);
+                    UPDATE AdminUsers SET IsFrameworkContributor = 0 WHERE AdminID = @adminId AND
+                        NOT EXISTS (SELECT 1 FROM FrameworkCollaborators WHERE AdminID = @adminId AND IsDeleted = 0);",
                 new { frameworkId, id, adminId }
             );
         }
@@ -871,11 +889,13 @@
             var assessmentFilter = assessmentId.HasValue ?
                 @$"AND c.ID NOT IN (SELECT CompetencyID
                   FROM   SelfAssessmentStructure
-                 WHERE (SelfAssessmentID = {assessmentId}))"
+                 WHERE (SelfAssessmentID = {assessmentId}) AND CompetencyID = c.ID
+                    AND CompetencyGroupID = fcg.CompetencyGroupID)
+                    AND EXISTS (SELECT 1 FROM CompetencyAssessmentQuestions caq WHERE caq.CompetencyID = c.ID)"
                 : string.Empty;
             var result = connection.Query<FrameworkCompetencyGroup, FrameworkCompetency, FrameworkCompetencyGroup>(
                 @$"SELECT fcg.ID, fcg.CompetencyGroupID, cg.Name, cg.Description as CompetencyGroupDescription, fcg.Ordering, fc.ID, c.ID AS CompetencyID, c.Name, c.Description, fc.Ordering,
-    (SELECT COUNT(*) FROM CompetencyAssessmentQuestions caq WHERE caq.CompetencyID = c.ID) AS AssessmentQuestions
+                    (SELECT COUNT(*) FROM CompetencyAssessmentQuestions caq WHERE caq.CompetencyID = c.ID) AS AssessmentQuestions
                     ,(SELECT COUNT(*) FROM CompetencyLearningResources clr WHERE clr.CompetencyID = c.ID AND clr.RemovedDate IS NULL) AS CompetencyLearningResourcesCount
                     FROM   FrameworkCompetencyGroups AS fcg INNER JOIN
                       CompetencyGroups AS cg ON fcg.CompetencyGroupID = cg.ID LEFT OUTER JOIN
@@ -913,7 +933,7 @@
             var assessmentFilter = assessmentId.HasValue ?
                 @$"AND c.ID NOT IN (SELECT CompetencyID
                   FROM   SelfAssessmentStructure
-                 WHERE (SelfAssessmentID = {assessmentId}))"
+                 WHERE (SelfAssessmentID = {assessmentId})) AND EXISTS (SELECT 1 FROM CompetencyAssessmentQuestions caq WHERE caq.CompetencyID = c.ID)"
                 : string.Empty;
             return connection.Query<FrameworkCompetency>(
                 @$"SELECT fc.ID, c.ID AS CompetencyID, c.Name, c.Description, fc.Ordering,
@@ -1538,20 +1558,17 @@ GROUP BY fc.ID, c.ID, c.Name, c.Description, fc.Ordering
 
         public FrameworkDefaultQuestionUsage GetFrameworkDefaultQuestionUsage(int frameworkId, int assessmentQuestionId)
         {
-            return connection.QueryFirstOrDefault<FrameworkDefaultQuestionUsage>(
+            return connection.QueryFirst<FrameworkDefaultQuestionUsage>(
                 @"SELECT @assessmentQuestionId AS ID,
-                 (SELECT AQ.Question + ' (' + AQI.InputTypeName + ' ' + CAST(AQ.MinValue AS nvarchar) + ' to ' + CAST(AQ.MaxValue AS nvarchar) + ')' AS Expr1
-                 FROM    AssessmentQuestions AS AQ LEFT OUTER JOIN
-                              AssessmentQuestionInputTypes AS AQI ON AQ.AssessmentQuestionInputTypeID = AQI.ID
-                 WHERE (AQ.ID = @assessmentQuestionId)) AS Question, COUNT(CompetencyID) AS Competencies,
-                 (SELECT COUNT(CompetencyID) AS Expr1
-                 FROM    CompetencyAssessmentQuestions
-                 WHERE (AssessmentQuestionID = @assessmentQuestionId) AND (CompetencyID IN
-                                  (SELECT CompetencyID
-                                  FROM    FrameworkCompetencies
-                                  WHERE (FrameworkID = @frameworkId)))) AS CompetencyAssessmentQuestions
-FROM   FrameworkCompetencies AS FC
-WHERE (FrameworkID = @frameworkId)",
+                         AQ.Question + ' (' + AQI.InputTypeName + ' ' + CAST(AQ.MinValue AS nvarchar) + ' to ' + CAST(AQ.MaxValue AS nvarchar) + ')' AS Question,
+                         COUNT(DISTINCT fc.CompetencyID) AS Competencies,
+                         COUNT(DISTINCT caq.CompetencyID) AS CompetencyAssessmentQuestions
+                    FROM AssessmentQuestions AS AQ
+                    LEFT OUTER JOIN AssessmentQuestionInputTypes AS AQI ON AQ.AssessmentQuestionInputTypeID = AQI.ID
+                    LEFT OUTER JOIN CompetencyAssessmentQuestions AS caq ON caq.AssessmentQuestionID = @assessmentQuestionId
+                    LEFT OUTER JOIN FrameworkCompetencies AS fc ON caq.CompetencyID = fc.CompetencyID AND fc.FrameworkID = @frameworkId
+                   WHERE AQ.ID = @assessmentQuestionId
+                   GROUP BY AQ.Question, AQI.InputTypeName, AQ.MinValue, AQ.MaxValue",
                 new { frameworkId, assessmentQuestionId }
             );
         }
@@ -1639,7 +1656,7 @@ WHERE (FrameworkID = @frameworkId)",
 
         public AssessmentQuestionDetail GetAssessmentQuestionDetailById(int assessmentQuestionId, int adminId)
         {
-            return connection.QueryFirstOrDefault<AssessmentQuestionDetail>(
+            return connection.QueryFirst<AssessmentQuestionDetail>(
                 $@"{AssessmentQuestionFields}{AssessmentQuestionDetailFields}
                     {AssessmentQuestionTables}
                     WHERE AQ.ID = @assessmentQuestionId",
@@ -1653,7 +1670,7 @@ WHERE (FrameworkID = @frameworkId)",
             int level
         )
         {
-            return connection.QueryFirstOrDefault<LevelDescriptor>(
+            return connection.QueryFirst<LevelDescriptor>(
                 @"SELECT COALESCE(ID,0) AS ID, @assessmentQuestionId AS AssessmentQuestionID, n AS LevelValue, LevelLabel, LevelDescription, COALESCE(UpdatedByAdminID, @adminId) AS UpdatedByAdminID
                     FROM
                     (SELECT TOP (@level) n = ROW_NUMBER() OVER (ORDER BY number)
@@ -2289,7 +2306,7 @@ WHERE (RP.CreatedByAdminID = @adminId) OR
              (@adminId IN
                  (SELECT AdminID
                  FROM    SelfAssessmentCollaborators
-                 WHERE (SelfAssessmentID = RP.ID)))) AS MyCompetencyAssessmentCount",
+                 WHERE (SelfAssessmentID = RP.ID AND IsDeleted = 0)))) AS MyCompetencyAssessmentCount",
                 new { adminId }
             ).FirstOrDefault();
         }
@@ -2372,11 +2389,25 @@ WHERE (RP.CreatedByAdminID = @adminId) OR
                     WHERE clr.ID = @competencyLearningResourceId",
                 new { competencyLearningResourceId }
             ).FirstOrDefault();
-            var questions = connection.Query<AssessmentQuestion>(
-                $@"SELECT * FROM AssessmentQuestions
-                    WHERE ID IN ({resource?.AssessmentQuestionId ?? 0}, {resource?.RelevanceAssessmentQuestionId ?? 0})"
-            );
-            resource!.AssessmentQuestion = questions.FirstOrDefault(q => q.ID == resource.AssessmentQuestionId)!;
+
+            if (resource == null)
+            {
+                return null;
+            }
+
+            var questionIds = new[] { resource.AssessmentQuestionId, resource.RelevanceAssessmentQuestionId }
+                .Where(id => id > 0)
+                .Distinct()
+                .ToArray();
+
+            var questions = questionIds.Length > 0
+                ? connection.Query<AssessmentQuestion>(
+                    @"SELECT * FROM AssessmentQuestions WHERE ID IN @questionIds",
+                    new { questionIds }
+                )
+                : Enumerable.Empty<AssessmentQuestion>();
+
+            resource.AssessmentQuestion = questions.FirstOrDefault(q => q.ID == resource.AssessmentQuestionId)!;
             resource.RelevanceAssessmentQuestion =
                 questions.FirstOrDefault(q => q.ID == resource.RelevanceAssessmentQuestionId)!;
             return resource;
@@ -2437,10 +2468,21 @@ WHERE (RP.CreatedByAdminID = @adminId) OR
         )
         {
             int rowsAffected;
+            var dbParameters = new
+            {
+                parameter.CompetencyLearningResourceId,
+                AssessmentQuestionId = parameter.AssessmentQuestion?.ID,
+                parameter.MinResultMatch,
+                parameter.MaxResultMatch,
+                Essential = Convert.ToInt32(parameter.Essential),
+                RelevanceAssessmentQuestionId = parameter.RelevanceAssessmentQuestion?.ID,
+                CompareToRoleRequirements = Convert.ToInt32(parameter.CompareToRoleRequirements)
+            };
+
             if (parameter.IsNew)
             {
                 rowsAffected = connection.Execute(
-                    $@"INSERT INTO CompetencyResourceAssessmentQuestionParameters(
+                    @"INSERT INTO CompetencyResourceAssessmentQuestionParameters(
                         CompetencyLearningResourceID,
                         AssessmentQuestionID,
                         MinResultMatch,
@@ -2449,26 +2491,28 @@ WHERE (RP.CreatedByAdminID = @adminId) OR
                         RelevanceAssessmentQuestionID,
                         CompareToRoleRequirements)
                         VALUES(
-                            {parameter.CompetencyLearningResourceId},
-                            {parameter.AssessmentQuestion?.ID.ToString() ?? "null"},
-                            {parameter.MinResultMatch},
-                            {parameter.MaxResultMatch},
-                            {Convert.ToInt32(parameter.Essential)},
-                            {parameter.RelevanceAssessmentQuestion?.ID.ToString() ?? "null"},
-                            {Convert.ToInt32(parameter.CompareToRoleRequirements)})"
+                            @CompetencyLearningResourceId,
+                            @AssessmentQuestionId,
+                            @MinResultMatch,
+                            @MaxResultMatch,
+                            @Essential,
+                            @RelevanceAssessmentQuestionId,
+                            @CompareToRoleRequirements)",
+                    dbParameters
                 );
             }
             else
             {
                 rowsAffected = connection.Execute(
-                    $@"UPDATE CompetencyResourceAssessmentQuestionParameters
-                    SET AssessmentQuestionID = {parameter.AssessmentQuestion?.ID.ToString() ?? "null"},
-                        MinResultMatch = {parameter.MinResultMatch},
-                        MaxResultMatch = {parameter.MaxResultMatch},
-                        Essential = {Convert.ToInt32(parameter.Essential)},
-                        RelevanceAssessmentQuestionID = {parameter.RelevanceAssessmentQuestion?.ID.ToString() ?? "null"},
-                        CompareToRoleRequirements = {Convert.ToInt32(parameter.CompareToRoleRequirements)}
-                    WHERE CompetencyLearningResourceID = {parameter.CompetencyLearningResourceId}"
+                    @"UPDATE CompetencyResourceAssessmentQuestionParameters
+                    SET AssessmentQuestionID = @AssessmentQuestionId,
+                        MinResultMatch = @MinResultMatch,
+                        MaxResultMatch = @MaxResultMatch,
+                        Essential = @Essential,
+                        RelevanceAssessmentQuestionID = @RelevanceAssessmentQuestionId,
+                        CompareToRoleRequirements = @CompareToRoleRequirements
+                    WHERE CompetencyLearningResourceID = @CompetencyLearningResourceId",
+                    dbParameters
                 );
             }
 
@@ -2570,43 +2614,45 @@ WHERE (RP.CreatedByAdminID = @adminId) OR
             }
         }
 
-        public void ChangeFrameworkOwner(int frameworkId, string newOwnerEmail, int updatedByAdminId)
+        public void ChangeFrameworkOwner(int frameworkId, string newOwnerEmail, int updatedByAdminId, int? selectedAdminId = null)
         {
-            // Find the AdminID for the new owner
-            var newOwnerAdminId = connection.Query<int?>(
-                @"SELECT AdminID FROM AdminUsers WHERE Email = @newOwnerEmail AND Active = 1",
-                new { newOwnerEmail }
-            ).FirstOrDefault(); ;
-            if (newOwnerAdminId == null)
+            // Find the AdminID for the new owner. An email can have admin accounts at
+            // several centres, so the caller must say which one when there is more than one.
+            var newOwnerAdminId = AdminAccountResolver.ResolveActiveAdminId(connection, newOwnerEmail?.Trim() ?? string.Empty, selectedAdminId);
+            if (newOwnerAdminId == CollaboratorResultCodes.NoActiveAdminAccount)
             {
-                throw new Exception("No active admin user found with that email.");
+                throw new InvalidOperationException("No active admin user found with that email.");
+            }
+            if (newOwnerAdminId == CollaboratorResultCodes.AdminAccountSelectionRequired)
+            {
+                throw new InvalidOperationException("This email address has more than one admin account. Select which account should own the framework.");
             }
 
             // Update the owner
             connection.EnsureOpen();
             using var transaction = connection.BeginTransaction();
-            {
-                var rows = connection.Execute(
+            var rows = connection.Execute(
                 @"UPDATE Frameworks SET OwnerAdminID = @newOwnerAdminId, UpdatedByAdminID = @updatedByAdminId WHERE ID = @frameworkId",
-                new { frameworkId, newOwnerAdminId, updatedByAdminId }
-                , transaction
+                new { frameworkId, newOwnerAdminId, updatedByAdminId },
+                transaction
             );
-                connection.Execute(
+            if (rows < 1)
+            {
+                transaction.Rollback();
+                logger.LogWarning($"Not changing framework owner as db update failed. frameworkId: {frameworkId}, newOwnerAdminId: {newOwnerAdminId}");
+                throw new InvalidOperationException("Failed to update framework owner.");
+            }
+
+            connection.Execute(
                 @"UPDATE FrameworkCollaborators
                   SET IsDeleted = 1
                   WHERE FrameworkID = @frameworkId
                   AND AdminID = @newOwnerAdminId
                   AND IsDeleted = 0;",
-            new { frameworkId, newOwnerAdminId },
-            transaction
-        );
-                transaction.Commit();
-
-                if (rows < 1)
-                {
-                    throw new Exception("Failed to update framework owner.");
-                }
-            }
+                new { frameworkId, newOwnerAdminId },
+                transaction
+            );
+            transaction.Commit();
         }
         public IEnumerable<int> GetAdminIdsForUserId(int userId)
         {
@@ -2614,6 +2660,16 @@ WHERE (RP.CreatedByAdminID = @adminId) OR
                 @"SELECT ID FROM AdminAccounts WHERE UserID = @userId",
                 new { userId }
             );
+        }
+        public bool CheckIfEmailExistAsCollaboratorsOrReviewer(int frameworkId, string email)
+        {
+            return connection.ExecuteScalar<bool>(
+                @"SELECT CASE WHEN EXISTS ( SELECT 1 FROM FrameworkCollaborators fc
+                    INNER JOIN AdminUsers AS au ON fc.AdminID = au.AdminID
+                    AND fc.IsDeleted = 0
+						WHERE (FrameworkID = @FrameworkID) AND (FC.UserEmail = @email)
+						 ) THEN 1 ELSE 0 END",
+                new { frameworkId, email });
         }
     }
 }

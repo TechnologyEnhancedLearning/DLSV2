@@ -967,7 +967,7 @@
             return RedirectToAction("AddNewSupervisor", new { model.SelfAssessmentID });
         }
 
-        
+
         [ServiceFilter(typeof(IsCentreAuthorizedSelfAssessment))]
         [Route("/LearningPortal/SelfAssessment/{selfAssessmentId:int}/Supervisors/Add/Summary")]
         [ResponseCache(CacheProfileName = "Never")]
@@ -1583,8 +1583,8 @@
         }
 
         [ServiceFilter(typeof(IsCentreAuthorizedSelfAssessment))]
-        [Route("/LearningPortal/SelfAssessment/{selfAssessmentId:int}/{vocabulary}/SignOffHistory")]
-        public IActionResult SignOffHistory(int selfAssessmentId, string vocabulary)
+        [Route("/LearningPortal/SelfAssessment/{selfAssessmentId:int}/{vocabulary}/SignOffHistory/{notValidated}")]
+        public IActionResult SignOffHistory(int selfAssessmentId, string vocabulary, bool notValidated)
         {
             var delegateUserId = User.GetUserIdKnownNotNull();
             var assessment = selfAssessmentService.GetSelfAssessmentForCandidateById(delegateUserId, selfAssessmentId);
@@ -1594,6 +1594,7 @@
             {
                 SelfAssessment = assessment,
                 SupervisorSignOffs = supervisorSignOffs,
+                NotValidated = notValidated
             };
             return View("SelfAssessments/SignOffHistory", model);
         }
@@ -1685,7 +1686,7 @@
             {
                 return RedirectToAction("StatusCode", "LearningSolutions", new { code = 401 });
             }
-            var competencycount = selfAssessmentService.GetCompetencyCountSelfAssessmentCertificate(competencymaindata.CandidateAssessmentID);
+            var competencycount = selfAssessmentService.GetCompetencyCountSelfAssessmentCertificate(competencymaindata.CandidateAssessmentID, competencymaindata.SelfAssessmentID);
             var accessors = selfAssessmentService.GetAccessor(competencymaindata.SelfAssessmentID, competencymaindata.LearnerId);
             var assessment = selfAssessmentService.GetSelfAssessmentForCandidateById(delegateUserId, competencymaindata.SelfAssessmentID);
             var competencyIds = recentResults.Select(c => c.Id).ToArray();
@@ -1711,7 +1712,7 @@
             }
             if (userId != competencymaindata.LearnerId) return RedirectToAction("StatusCode", "LearningSolutions", new { code = 403 });
             var delegateUserId = competencymaindata.LearnerId;
-            var competencycount = selfAssessmentService.GetCompetencyCountSelfAssessmentCertificate(candidateAssessmentId);
+            var competencycount = selfAssessmentService.GetCompetencyCountSelfAssessmentCertificate(candidateAssessmentId, competencymaindata.SelfAssessmentID);
             var accessors = selfAssessmentService.GetAccessor(competencymaindata.SelfAssessmentID, competencymaindata.LearnerId);
             var activitySummaryCompetencySelfAssesment = selfAssessmentService.GetActivitySummaryCompetencySelfAssesment(competencymaindata.Id);
             var assessment = selfAssessmentService.GetSelfAssessmentForCandidateById(delegateUserId, competencymaindata.SelfAssessmentID);
@@ -1741,13 +1742,20 @@
                 var pdfReportFile = await pdfService.GetPdfReportFile(pdfReportResponse);
                 if (pdfReportFile != null)
                 {
+                    const int MaxFileNameLength = 150;
+                    const string extension = ".pdf";
                     var nameTextLength = string.IsNullOrEmpty(model.CompetencySelfAssessmentCertificates.LearnerName) ? 0 : model.CompetencySelfAssessmentCertificates.LearnerName.Length;
                     var isPrnExist = !string.IsNullOrEmpty(model.CompetencySelfAssessmentCertificates.LearnerPRN);
                     var selfAssessmentName = model.CompetencySelfAssessmentCertificates.SelfAssessment ?? string.Empty;
-                    var shortSelfAssessment = selfAssessmentName[..Math.Min(50, selfAssessmentName.Length)];
                     var learnerName = model.CompetencySelfAssessmentCertificates.LearnerName ?? string.Empty;
-                    var shortLearnerName = learnerName[..Math.Min(15, learnerName.Length)];
-                    var fileName = $"{shortSelfAssessment} - {shortLearnerName}" + (isPrnExist ? $" - {model.CompetencySelfAssessmentCertificates.LearnerPRN}.pdf" : ".pdf");
+                    var fileName = $"Certificate - {selfAssessmentName} - {learnerName}" + (isPrnExist ? $" - {model.CompetencySelfAssessmentCertificates.LearnerPRN}" : "");
+                    if (fileName.Length > MaxFileNameLength)
+                    {
+                        fileName = fileName[..MaxFileNameLength];
+                        fileName = fileName + extension;
+                        return File(pdfReportFile, FileHelper.GetContentTypeFromFileName(fileName), fileName);
+                    }
+                    fileName = fileName + extension;
                     return File(pdfReportFile, FileHelper.GetContentTypeFromFileName(fileName), fileName);
                 }
             }

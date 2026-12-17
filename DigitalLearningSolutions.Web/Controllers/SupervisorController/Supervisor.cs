@@ -31,6 +31,7 @@
         public async Task<IActionResult> IndexAsync()
         {
             var adminId = GetAdminId();
+            var loggedInUserId = User.GetUserId();
             var dashboardData = supervisorService.GetDashboardDataForAdminId(adminId);
             var signOffRequests = supervisorService.GetSupervisorDashboardToDoItemsForRequestedSignOffs(adminId);
             var reviewRequests = supervisorService.GetSupervisorDashboardToDoItemsForRequestedReviews(adminId);
@@ -38,6 +39,9 @@
             var bannerText = GetBannerText();
             var tableauFlag = await featureManager.IsEnabledAsync(FeatureFlags.TableauSelfAssessmentDashboards);
             var tableauQueryOverride = string.Equals(Request.Query["tableaulink"], "true", StringComparison.OrdinalIgnoreCase);
+            var loggedInAdminUser = userService.GetAdminUserById(adminId);
+            var supervisorDelegateDetails = supervisorService.GetSupervisorDelegateDetailsForAdminId(adminId, loggedInAdminUser.CategoryId);
+            dashboardData.StaffCount = supervisorDelegateDetails.Where(x => x.DelegateUserID != loggedInUserId).Count();
             var showTableauLink = tableauFlag || tableauQueryOverride;
             var model = new SupervisorDashboardViewModel()
             {
@@ -1178,8 +1182,8 @@
             );
         }
 
-        [Route("/Supervisor/Staff/{supervisorDelegateId:int}/ProfileAssessment/{candidateAssessmentId}/SignOffHistory")]
-        public IActionResult SignOffHistory(int supervisorDelegateId, int candidateAssessmentId)
+        [Route("/Supervisor/Staff/{supervisorDelegateId:int}/ProfileAssessment/{candidateAssessmentId}/SignOffHistory/{notValidated}")]
+        public IActionResult SignOffHistory(int supervisorDelegateId, int candidateAssessmentId, bool notValidated)
         {
             var adminId = GetAdminId();
             var loggedInAdminUser = userService.GetAdminUserById(adminId);
@@ -1191,7 +1195,8 @@
             var model = new SignOffHistoryViewModel()
             {
                 DelegateSelfAssessment = delegateSelfAssessment,
-                SupervisorDelegateDetail = superviseDelegate
+                SupervisorDelegateDetail = superviseDelegate,
+                NotValidated = notValidated
             };
             if (superviseDelegate.DelegateUserID != null)
             {
@@ -1354,7 +1359,7 @@
                 return RedirectToAction("StatusCode", "LearningSolutions", new { code = 401 });
             }
 
-            var competencycount = selfAssessmentService.GetCompetencyCountSelfAssessmentCertificate(competencymaindata.CandidateAssessmentID);
+            var competencycount = selfAssessmentService.GetCompetencyCountSelfAssessmentCertificate(competencymaindata.CandidateAssessmentID, competencymaindata.SelfAssessmentID);
             var accessors = selfAssessmentService.GetAccessor(competencymaindata.SelfAssessmentID, competencymaindata.LearnerId);
             var assessment = selfAssessmentService.GetSelfAssessmentForCandidateById(delegateUserId, competencymaindata.SelfAssessmentID);
             var competencyIds = recentResults.Select(c => c.Id).ToArray();
@@ -1380,7 +1385,7 @@
             var checkSupervisorDelegate = supervisorDelegateDetails.Where(x => x.DelegateUserID == competencymaindata.LearnerId).FirstOrDefault();
             if (checkSupervisorDelegate == null) return RedirectToAction("StatusCode", "LearningSolutions", new { code = 403 });
             var delegateUserId = competencymaindata.LearnerId;
-            var competencycount = selfAssessmentService.GetCompetencyCountSelfAssessmentCertificate(candidateAssessmentId);
+            var competencycount = selfAssessmentService.GetCompetencyCountSelfAssessmentCertificate(candidateAssessmentId, competencymaindata.SelfAssessmentID);
             var accessors = selfAssessmentService.GetAccessor(competencymaindata.SelfAssessmentID, competencymaindata.LearnerId);
             var activitySummaryCompetencySelfAssesment = selfAssessmentService.GetActivitySummaryCompetencySelfAssesment(competencymaindata.Id);
             var assessment = selfAssessmentService.GetSelfAssessmentForCandidateById(delegateUserId, competencymaindata.SelfAssessmentID);
