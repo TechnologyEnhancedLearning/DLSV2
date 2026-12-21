@@ -139,3 +139,17 @@ jobs:
             Remove-Item -LiteralPath 'E:/web/${{env.SitePath}}-PREVIOUS' -Force -Recurse
           }
           Remove-Item 'E:/web/${{env.SitePath}}/app_offline.htm' -Force
+
+
+  # The API is deployed to its OWN IIS site and folder, never into the website folder above,
+  # so the two apps' appsettings.json / web.config files cannot overwrite each other.
+  # Create this site, app pool and folder on the server before the first run (see deploy-api-to-iis.yml).
+  deploy-api-to-dev:
+    uses: ./.github/workflows/deploy-api-to-iis.yml
+    with:
+      environment-label: DEV
+      app-pool-name: dlsapi-dev
+      site-name: 'dls-api-dev'
+      site-path: dls-api-dev
+      keep-previous: false
+    secrets: inherit
