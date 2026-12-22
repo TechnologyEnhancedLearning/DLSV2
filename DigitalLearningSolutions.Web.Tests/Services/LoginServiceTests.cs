@@ -1,7 +1,9 @@
 ﻿namespace DigitalLearningSolutions.Web.Tests.Services
 {
+    using System;
     using System.Collections.Generic;
     using System.Linq;
+    using System.Security.Claims;
     using System.Threading.Tasks;
     using DigitalLearningSolutions.Data.DataServices;
     using DigitalLearningSolutions.Data.Enums;
@@ -920,6 +922,51 @@
                 .Result
                 .Should()
                 .Be(url);
+        }
+
+        [TestCase(LoginAttemptResult.LogIntoSingleCentre, true, "/MyAccount/EditDetails")]
+        [TestCase(LoginAttemptResult.LogIntoSingleCentre, false, "")]
+        [TestCase(LoginAttemptResult.ChooseACentre, true, "/MyAccount/EditDetails")]
+        [TestCase(LoginAttemptResult.ChooseACentre, false, "")]
+        public async Task HandleLoginResult_includes_app_root_path_when_logging_into_centre(
+            LoginAttemptResult loginAttemptResult,
+            bool shouldForceDetailsCheck,
+            string expectedPath)
+        {
+            // Given
+            const string appRootPath = "https://www.dls.nhs.uk/v2";
+            var delegateAccount = UserTestHelper.GetDefaultDelegateAccount();
+            var userEntity = new UserEntity(
+                UserTestHelper.GetDefaultUserAccount(),
+                new List<AdminAccount>(),
+                new List<DelegateAccount> { delegateAccount });
+            var loginResult = new LoginResult(loginAttemptResult, userEntity, delegateAccount.CentreId);
+
+            var requestServices = A.Fake<IServiceProvider>();
+            A.CallTo(() => requestServices.GetService(typeof(IAuthenticationService)))
+                .Returns(A.Fake<IAuthenticationService>());
+            var ticketReceivedContext = new TicketReceivedContext(
+                new DefaultHttpContext { RequestServices = requestServices },
+                new AuthenticationScheme("TestScheme", "Test Scheme", typeof(IAuthenticationHandler)),
+                new RemoteAuthenticationOptions(),
+                new AuthenticationTicket(new ClaimsPrincipal(new ClaimsIdentity()), "TestScheme"));
+
+            A.CallTo(() => userService.GetUnverifiedEmailsForUser(userEntity.UserAccount.Id))
+                .Returns(ResultListingNoEmailsAsUnverified);
+            A.CallTo(() => userService.ShouldForceDetailsCheck(userEntity, delegateAccount.CentreId))
+                .Returns(shouldForceDetailsCheck);
+
+            // When
+            var result = await loginService.HandleLoginResult(
+                loginResult,
+                ticketReceivedContext,
+                appRootPath,
+                A.Fake<ISessionService>(),
+                userService,
+                appRootPath);
+
+            // Then
+            result.Should().Be(appRootPath + expectedPath);
         }
 
         private void GivenCredsMatchUserEntity(string username, string password, UserEntity unclaimedUserEntity)
