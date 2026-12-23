@@ -16,6 +16,8 @@
         }
         public string? ParentCompetencyAssessment { get; set; }
         public string? Owner { get; set; }
+        public string? CentreName { get; set; }
+
         public DateTime? Archived { get; set; }
         public DateTime LastEdit { get; set; }
         public string LinkedFrameworks

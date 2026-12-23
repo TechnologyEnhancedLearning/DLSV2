@@ -159,6 +159,7 @@
                  cc.CategoryName AS Category,
                  sa2.[Name] AS ParentSelfAssessment,
                  auOwner.Forename + ' ' + auOwner.Surname + (CASE WHEN auOwner.Active = 1 THEN '' ELSE ' (Inactive)' END) AS Owner,
+                 auOwner.CentreName as CentreName,
                  sa.Archived,
                  sa.LastEdit,
                 STUFF((
