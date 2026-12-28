@@ -4415,10 +4415,10 @@ jest@^28.1.3:
     import-local "^3.0.2"
     jest-cli "^28.1.3"
 
-jodit@4.22.3:
-  version "4.22.3"
-  resolved "https://registry.yarnpkg.com/jodit/-/jodit-4.22.3.tgz#7a2a04da851a750c9281442b395ed6f46b651d59"
-  integrity sha512-Xw0P/fn0b5u4Wayu4F//ZJR8jB/XR+P0Tv/rQF5+qIz0HpOWdXWYzI+zr+r7E8/pAZkwdWghCCiopHKy2bD8aw==
+jodit@4.22.4:
+  version "4.22.4"
+  resolved "https://registry.yarnpkg.com/jodit/-/jodit-4.22.4.tgz#89e63c19dda27094c8d395762984eb62dab6bafe"
+  integrity sha512-SiyHUqneOakQMgq2+egLjvSUMf1cYLOWRADnFP5+C8owEpR6yaSgifd4jfb1wJ82zZHEzA5QUthGj0NvL3uWsA==
 
 js-cookie@^3.0.8:
   version "3.0.8"
