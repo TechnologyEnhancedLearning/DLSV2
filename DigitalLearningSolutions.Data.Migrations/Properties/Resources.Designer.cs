@@ -3657,18 +3657,18 @@ namespace DigitalLearningSolutions.Data.Migrations.Properties {
         ///-- Event 1. Assessment enrolled
         ///-- Event 2. Assessment removed
         ///-- Event 3. Question result submitted
-        ///-- Event 4. Individual question result verified
-        ///-- Event 5. Assessment signed off
-        ///-- Event 6: Competency achievement
+        ///-- Event 4. Question result confirmation requested
+        ///-- Event 5. Question result confirmed
+        ///-- Event 6. Assessment sign off requested
+        ///-- Event 7. Assessment signed off
+        ///-- Event 8: Competency achievement
         ///
         ///-- Task list:
         ///
         ///-- Break each step into a separate transaction DONE
         ///-- Handle/exclude test self assessments DONE
         ///-- Include IsSupervised bit column DONE
-        ///-- Include learner self assessment removed event DONE
-        ///-- Build competency achieved mechanism DONE
-        ///-- Adjust [rest of string was truncated]&quot;;.
+        ///-- Include learner self  [rest of string was truncated]&quot;;.
         /// </summary>
         internal static string TD_8150_usp_PopulateXapiOutbox_UP {
             get {
