@@ -2,9 +2,11 @@
 -- Event 1. Assessment enrolled
 -- Event 2. Assessment removed
 -- Event 3. Question result submitted
--- Event 4. Individual question result verified
--- Event 5. Assessment signed off
--- Event 6: Competency achievement
+-- Event 4. Question result confirmation requested
+-- Event 5. Question result confirmed
+-- Event 6. Assessment sign off requested
+-- Event 7. Assessment signed off
+-- Event 8: Competency achievement
 
 -- Task list:
 
@@ -16,9 +18,11 @@
 -- Adjust lookback to appropriate period or parameterise DONE
 -- Remove TOP(200) (or change to @batchsize?) DONE
 -- Include optional or mandatory competency  DONE
+-- Add question results confirmation requested event DONE
+-- Add self-assessment sign off requested event DONE
 
 
-CREATE OR ALTER PROCEDURE dbo.usp_PopulateXapiOutbox
+CREATE OR ALTER   PROCEDURE [dbo].[usp_PopulateXapiOutbox]
 @LookbackMonths AS int = 2,
 @IncludeDevCentres AS bit = 0,
 @BatchSize AS int = 1000
@@ -33,8 +37,10 @@ BEGIN
     DECLARE @AssessmentEnrolled INT = 0;
 	DECLARE @AssessmentRemoved INT = 0;
     DECLARE @QuestionResultsSubmitted INT = 0;
+	DECLARE @QuestionResultsConfirmationRequested INT = 0;
     DECLARE @QuestionResultsVerified INT = 0;
     DECLARE @CompetenciesAchieved INT = 0;
+	 DECLARE @AssessmentsSignOffRequested INT = 0;
     DECLARE @AssessmentsSignedOff INT = 0;
 	DECLARE @LastMaxDate datetime2(3); 
 	
@@ -305,7 +311,7 @@ BEGIN
 
 		COMMIT TRANSACTION;
 
-        -- Event 4. Individual question result verified
+		-- Event 4. Question result confirmation requested
 
 		BEGIN TRANSACTION;
 
@@ -355,7 +361,137 @@ BEGIN
         )
         SELECT TOP(@BatchSize)
             NEWID(),
-            'QuestionResultVerified',
+            'QuestionResultConfirmationRequested',
+            1,
+            'SelfAssessmentResultSupervisorVerifications',
+            v.ID,
+            v.Verified,
+            NEWID(),
+            'Pending',
+            @Now,
+            0,
+            v.ID,
+            v.SignedOff,
+            v.Verified,
+            v.Superceded,
+			aa.UserID,
+			u2.LearningHubAuthId,
+			aq.ID,
+			aq.Question,
+            r.ID,
+            r.Result,
+			l.LevelLabel,
+			aq.MinValue,
+			aq.MaxValue,
+            r.DateTime,
+			caq.Required,
+			CASE WHEN rr.LevelRAG IS NULL THEN NULL WHEN rr.LevelRAG = 3 THEN 1 ELSE 0 END,
+            r.DelegateUserID,
+            u.LearningHubAuthId,
+            r.SelfAssessmentID,
+            sa.Name,
+			CASE WHEN sa.SupervisorSelfAssessmentReview = 1 OR sa.SupervisorResultsReview = 1 THEN 1 ELSE 0 END,
+            ca.ID,
+            c.CentreID,
+            c.CentreName,
+			r.CompetencyID,
+			co.Name,
+			sas.Optional,
+			f.ID,
+			f.FrameworkName,
+			cg.ID,
+			cg.Name
+        FROM dbo.SelfAssessmentResultSupervisorVerifications v
+		INNER JOIN CandidateAssessmentSupervisors AS cas ON v.CandidateAssessmentSupervisorID = cas.ID
+		INNER JOIN SupervisorDelegates AS sd ON cas.SupervisorDelegateId = sd.ID
+		INNER JOIN AdminAccounts AS aa ON sd.SupervisorAdminID = aa.ID
+		INNER JOIN Users AS u2 ON aa.UserID = u2.ID
+		INNER JOIN SelfAssessmentResults AS r ON v.SelfAssessmentResultId = r.ID
+		INNER JOIN SelfAssessmentStructure AS sas ON r.SelfAssessmentID = sas.SelfAssessmentID AND r.CompetencyID = sas.CompetencyID
+		INNER JOIN AssessmentQuestions AS aq ON r.AssessmentQuestionID = aq.ID
+		INNER JOIN CompetencyAssessmentQuestions AS caq ON r.AssessmentQuestionID = caq.AssessmentQuestionID AND r.CompetencyID = caq.CompetencyID
+		INNER JOIN AssessmentQuestionLevels AS l ON aq.ID = l.AssessmentQuestionID AND r.Result = l.LevelValue
+		INNER JOIN SelfAssessments AS sa ON r.SelfAssessmentID = sa.ID
+		INNER JOIN Users AS u ON r.DelegateUserID = u.ID
+		INNER JOIN CandidateAssessments AS ca ON r.SelfAssessmentID = ca.SelfAssessmentID AND r.DelegateUserID = ca.DelegateUserID AND ca.RemovedDate IS NULL
+		INNER JOIN Centres AS c ON aa.CentreID = c.CentreID
+		INNER JOIN Competencies AS co ON co.ID = r.CompetencyID
+		INNER JOIN FrameworkCompetencies AS fc ON co.ID = fc.CompetencyID
+		LEFT JOIN FrameworkCompetencyGroups AS fcg ON fc.FrameworkCompetencyGroupID = fcg.ID
+		LEFT JOIN CompetencyGroups AS cg ON fcg.CompetencyGroupID = cg.ID
+		INNER JOIN Frameworks AS f ON fc.FrameworkID = f.ID
+		LEFT JOIN CompetencyAssessmentQuestionRoleRequirements AS rr ON r.AssessmentQuestionID = rr.AssessmentQuestionID AND r.CompetencyID = rr.CompetencyID AND r.SelfAssessmentID = rr.SelfAssessmentID AND rr.LevelValue = r.Result
+        WHERE v.Superceded = 0 AND
+		  ca.NonReportable = 0 AND
+          v.Verified = NULL AND
+          v.Requested >= @LastMaxDate
+		  AND NOT EXISTS
+          (
+              SELECT 1
+              FROM dbo.XapiOutbox xo
+              WHERE xo.EventType = 'QuestionResultConfirmationRequested'
+                AND xo.SourceTable =
+                    'SelfAssessmentResultSupervisorVerifications'
+                AND xo.SourceRecordID = v.ID
+          )
+		AND (@IncludeDevCentres = 1 OR ca.CentreID NOT IN(374, 101))
+		  ORDER BY v.Verified;
+
+        SET @QuestionResultsConfirmationRequested = @@ROWCOUNT;
+
+		COMMIT TRANSACTION;
+
+        -- Event 5. Question result verified
+
+		BEGIN TRANSACTION;
+
+        INSERT INTO dbo.XapiOutbox
+        (
+            EventKey,
+            EventType,
+            EventVersion,
+            SourceTable,
+            SourceRecordID,
+            EventDate,
+            StatementID,
+            Status,
+            CreatedDate,
+            RetryCount,
+            ResultSupervisorVerificationID,
+            ResultVerificationSignedOff,
+            ResultVerificationVerifiedDate,
+            ResultVerificationSuperceded,
+			SupervisorUserID,
+			SupervisorLearningHubAuthID,
+			AssessmentQuestionID,
+			AssessmentQuestionText,
+			ResultID,
+			ResultValue,
+			ResultText,
+			QuestionMinValue,
+			QuestionMaxValue,
+			ResultDate,
+			IsRequiredQuestion,
+			RequirementsMet,
+            LearnerUserID,
+            LearnerLearningHubAuthID,
+            SelfAssessmentID,
+            SelfAssessmentName,
+			SelfAssessmentIsSupervised,
+            CandidateAssessmentID,
+            CentreID,
+            CentreName,
+			CompetencyID,
+			CompetencyName,
+			IsOptionalCompetency,
+			CompetencyFrameworkID,
+			CompetencyFrameworkName,
+			CompetencyGroupID,
+			CompetencyGroupName
+        )
+        SELECT TOP(@BatchSize)
+            NEWID(),
+            'QuestionResultConfirmed',
             1,
             'SelfAssessmentResultSupervisorVerifications',
             v.ID,
@@ -435,7 +571,85 @@ BEGIN
 
 		COMMIT TRANSACTION;
 
-        -- Event 5. Assessment signed off
+		-- Event 6. Assessment sign off requested
+
+		BEGIN TRANSACTION;
+
+        INSERT INTO dbo.XapiOutbox
+        (
+            EventKey,
+            EventType,
+            EventVersion,
+            SourceTable,
+            SourceRecordID,
+            EventDate,
+            StatementID,
+            Status,
+            CreatedDate,
+            RetryCount,
+            AssessmentSupervisorVerificationID,
+            AssessmentSignOffSignedOff,
+            AssessmentSignOffVerifiedDate,
+            LearnerUserID,
+            LearnerLearningHubAuthID,
+            SelfAssessmentID,
+            SelfAssessmentName,
+			SelfAssessmentIsSupervised,
+            CandidateAssessmentID,
+            CentreID,
+            CentreName
+        )
+        SELECT TOP(@BatchSize)
+            NEWID(),
+            'AssessmentSignOffRequested',
+            1,
+            'CandidateAssessmentSupervisorVerifications',
+            v.ID,
+            v.Verified,
+            NEWID(),
+            'Pending',
+            @Now,
+            0,
+            v.ID,
+            v.SignedOff,
+            v.Verified,
+			u.ID,
+			u.LearningHubAuthId,
+			sa.ID,
+			sa.Name,
+			CASE WHEN sa.SupervisorSelfAssessmentReview = 1 OR sa.SupervisorResultsReview = 1 THEN 1 ELSE 0 END,
+			ca.ID,
+			c.CentreID,
+			c.CentreName
+        FROM dbo.CandidateAssessmentSupervisorVerifications v
+		INNER JOIN CandidateAssessmentSupervisors AS cas ON v.CandidateAssessmentSupervisorID = cas.ID
+		INNER JOIN SupervisorDelegates AS sd ON cas.SupervisorDelegateId = sd.ID
+		INNER JOIN AdminAccounts AS aa ON sd.SupervisorAdminID = aa.ID
+		INNER JOIN Users AS u2 ON aa.UserID = u2.ID
+		INNER JOIN Users AS u ON sd.DelegateUserID = u.ID
+		INNER JOIN CandidateAssessments AS ca ON cas.CandidateAssessmentID = ca.ID
+		INNER JOIN SelfAssessments AS sa ON ca.SelfAssessmentID = sa.ID
+		INNER JOIN Centres AS c ON aa.CentreID = c.CentreID
+        WHERE v.Verified = NULL
+          AND v.Requested >= @LastMaxDate AND
+		  ca.NonReportable = 0
+		  AND NOT EXISTS
+          (
+              SELECT 1
+              FROM dbo.XapiOutbox xo
+              WHERE xo.EventType = 'AssessmentSignOffRequested'
+                AND xo.SourceTable =
+                    'CandidateAssessmentSupervisorVerifications'
+                AND xo.SourceRecordID = v.ID
+          )
+		AND (@IncludeDevCentres = 1 OR ca.CentreID NOT IN(374, 101))
+		  ORDER BY v.Verified;
+
+        SET @AssessmentsSignedOff = @@ROWCOUNT;
+
+        COMMIT TRANSACTION;
+
+        -- Event 7. Assessment signed off
 
 		BEGIN TRANSACTION;
 
@@ -513,7 +727,7 @@ BEGIN
 
         COMMIT TRANSACTION;
 
-		-- Event 6: Competency achievements:
+		-- Event 8: Competency achievements:
 
 		BEGIN TRANSACTION;
 
