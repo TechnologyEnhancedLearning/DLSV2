@@ -17,6 +17,20 @@
         //Self Assessments
         string? GetSelfAssessmentNameById(int selfAssessmentId);
         SelfAssessment? GetSelfAssessmentById(int selfAssessmentId);
+        (IEnumerable<SelfAssessmentListItem>, int) GetAllSelfAssessments(
+            string? searchString,
+            int? brandId,
+            bool? archived,
+            int? publishStatusId,
+            bool? national,
+            bool? supervised,
+            int? categoryId,
+            bool? retired,
+            int offset,
+            int pageSize,
+            string? sortBy,
+            string? sortDirection
+        );
         SelfAssessment GetSelfAssessmentRetirementDateById(int selfAssessmentId);
 
         // CompetencyDataService
@@ -255,6 +269,164 @@
                 new { selfAssessmentId }
             ).SingleOrDefault();
         }
+
+        public (IEnumerable<SelfAssessmentListItem>, int) GetAllSelfAssessments(
+            string? searchString,
+            int? brandId,
+            bool? archived,
+            int? publishStatusId,
+            bool? national,
+            bool? supervised,
+            int? categoryId,
+            bool? retired,
+            int offset,
+            int pageSize,
+            string? sortBy,
+            string? sortDirection
+        )
+        {
+            searchString = searchString?.Trim() ?? string.Empty;
+
+            var filterClause = @"
+                FROM dbo.SelfAssessments AS sa
+                WHERE sa.Name LIKE N'%' + @searchString + N'%'
+                    AND (@brandId IS NULL OR sa.BrandID = @brandId)
+                    AND (@archived IS NULL
+                        OR (@archived = 1 AND sa.Archived IS NOT NULL)
+                        OR (@archived = 0 AND sa.Archived IS NULL))
+                    AND (@publishStatusId IS NULL OR sa.PublishStatusID = @publishStatusId)
+                    AND (@national IS NULL OR sa.[National] = @national)
+                    AND (@supervised IS NULL
+                        OR (@supervised = 1 AND (sa.SupervisorSelfAssessmentReview = 1 OR sa.SupervisorResultsReview = 1))
+                        OR (@supervised = 0 AND sa.SupervisorSelfAssessmentReview = 0 AND sa.SupervisorResultsReview = 0))
+                    AND (@categoryId IS NULL OR sa.CategoryID = @categoryId)
+                    AND (@retired IS NULL
+                        OR (@retired = 1 AND sa.RetirementDate IS NOT NULL)
+                        OR (@retired = 0 AND sa.RetirementDate IS NULL))";
+
+            var sortColumn = GetSelfAssessmentSortColumn(sortBy);
+            var normalizedSortDirection = string.Equals(sortDirection?.Trim(), "Descending", StringComparison.OrdinalIgnoreCase)
+                                         || string.Equals(sortDirection?.Trim(), "DESC", StringComparison.OrdinalIgnoreCase)
+                ? "DESC"
+                : "ASC";
+
+            var sql = $@"SELECT COUNT(1) {filterClause};
+                SELECT [ID]
+                      ,[Name]
+                      ,[Description]
+                      ,[IncludesSignposting]
+                      ,[BrandID]
+                      ,[CreatedDate]
+                      ,[CreatedByCentreID]
+                      ,[CreatedByAdminID]
+                      ,[ArchivedDate]
+                      ,[ArchivedByAdminID]
+                      ,[IncludeDevelopment]
+                      ,[ParentSelfAssessmentID]
+                      ,[NRPProfessionalGroupID]
+                      ,[NRPSubGroupID]
+                      ,[NRPRoleID]
+                      ,[PublishStatusID]
+                      ,[UpdatedByAdminID]
+                      ,[National]
+                      ,[Public]
+                      ,[Archived]
+                      ,[LastEdit]
+                      ,[SupervisorSelfAssessmentReview]
+                      ,[SupervisorResultsReview]
+                      ,[RAGResults]
+                      ,[LinearNavigation]
+                      ,[CategoryID]
+                      ,[UseDescriptionExpanders]
+                      ,[ManageOptionalCompetenciesPrompt]
+                      ,[Vocabulary]
+                      ,[SignOffRequestorStatement]
+                      ,[SignOffSupervisorStatement]
+                      ,[QuestionLabel]
+                      ,[DescriptionLabel]
+                      ,[EnforceRoleRequirementsForSignOff]
+                      ,[ReviewerCommentsLabel]
+                      ,[IncludeRequirementsFilters]
+                      ,[MinimumOptionalCompetencies]
+                      ,[RetirementDate]
+                      ,[EnrolmentCutoffDate]
+                      ,[RetirementReason]
+                {filterClause}
+                ORDER BY {sortColumn} {normalizedSortDirection}
+                OFFSET @offset ROWS FETCH NEXT @pageSize ROWS ONLY";
+
+            using var results = connection.QueryMultiple(
+                sql,
+                new
+                {
+                    searchString,
+                    brandId,
+                    archived,
+                    publishStatusId,
+                    national,
+                    supervised,
+                    categoryId,
+                    retired,
+                    offset,
+                    pageSize,
+                }
+            );
+
+            var totalRecords = results.ReadFirst<int>();
+            var selfAssessments = results.Read<SelfAssessmentListItem>().AsList();
+            return (selfAssessments, totalRecords);
+        }
+
+        private static string GetSelfAssessmentSortColumn(string? sortBy)
+        {
+            return sortBy?.Trim().ToUpperInvariant() switch
+            {
+                "ID" => "sa.ID",
+                "NAME" => "sa.Name",
+                "DESCRIPTION" => "sa.Description",
+                "INCLUDESSIGNPOSTING" => "sa.IncludesSignposting",
+                "BRANDID" => "sa.BrandID",
+                "CREATEDDATE" => "sa.CreatedDate",
+                "CREATEDBYCENTREID" => "sa.CreatedByCentreID",
+                "CREATEDBYADMINID" => "sa.CreatedByAdminID",
+                "ARCHIVEDDATE" => "sa.ArchivedDate",
+                "ARCHIVEDBYADMINID" => "sa.ArchivedByAdminID",
+                "INCLUDEDEVELOPMENT" => "sa.IncludeDevelopment",
+                "PARENTSELFASSESSMENTID" => "sa.ParentSelfAssessmentID",
+                "NRPPROFESSIONALGROUPID" => "sa.NRPProfessionalGroupID",
+                "NRPSUBGROUPID" => "sa.NRPSubGroupID",
+                "NRPROLEID" => "sa.NRPRoleID",
+                "PUBLISHSTATUSID" => "sa.PublishStatusID",
+                "UPDATEDBYADMINID" => "sa.UpdatedByAdminID",
+                "NATIONAL" => "sa.National",
+                "PUBLIC" => "sa.[Public]",
+                "ARCHIVED" => "sa.Archived",
+                "LASTEDIT" => "sa.LastEdit",
+                "SUPERVISORSELFASSESSMENTREVIEW" => "sa.SupervisorSelfAssessmentReview",
+                "SUPERVISORRESULTSREVIEW" => "sa.SupervisorResultsReview",
+                "SUPERVISED" => "CASE WHEN sa.SupervisorSelfAssessmentReview = 1 OR sa.SupervisorResultsReview = 1 THEN 1 ELSE 0 END",
+                "RAGRESULTS" => "sa.RAGResults",
+                "LINEARNAVIGATION" => "sa.LinearNavigation",
+                "CATEGORYID" => "sa.CategoryID",
+                "USEDESCRIPTIONEXPANDERS" => "sa.UseDescriptionExpanders",
+                "MANAGEOPTIONALCOMPETENCIESPROMPT" => "sa.ManageOptionalCompetenciesPrompt",
+                "VOCABULARY" => "sa.Vocabulary",
+                "SIGNOFFREQUESTORSTATEMENT" => "sa.SignOffRequestorStatement",
+                "SIGNOFFSUPERVISORSTATEMENT" => "sa.SignOffSupervisorStatement",
+                "QUESTIONLABEL" => "sa.QuestionLabel",
+                "DESCRIPTIONLABEL" => "sa.DescriptionLabel",
+                "ENFORCEROLEREQUIREMENTSFORSIGNOFF" => "sa.EnforceRoleRequirementsForSignOff",
+                "REVIEWERCOMMENTSLABEL" => "sa.ReviewerCommentsLabel",
+                "INCLUDEREQUIREMENTSFILTERS" => "sa.IncludeRequirementsFilters",
+                "MINIMUMOPTIONALCOMPETENCIES" => "sa.MinimumOptionalCompetencies",
+                "RETIREMENTDATE" => "sa.RetirementDate",
+                "ENROLMENTCUTOFFDATE" => "sa.EnrolmentCutoffDate",
+                "RETIREMENTREASON" => "sa.RetirementReason",
+                "RETIRED" => "CASE WHEN sa.RetirementDate IS NOT NULL THEN 1 ELSE 0 END",
+                _ => "sa.Name",
+            };
+        }
+
         public SelfAssessment GetSelfAssessmentRetirementDateById(int selfAssessmentId)
         {
             var date = connection.QueryFirstOrDefault<SelfAssessment>(

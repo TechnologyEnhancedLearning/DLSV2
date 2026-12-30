@@ -11,6 +11,8 @@ namespace DigitalLearningSolutions.Api
     using DigitalLearningSolutions.Data.DataServices.SelfAssessmentDataService;
     using DigitalLearningSolutions.Data.DataServices.UserDataService;
     using DigitalLearningSolutions.Data.Mappers;
+    using DigitalLearningSolutions.Data.Models.SelfAssessments;
+    using DigitalLearningSolutions.Web.Services;
     using Microsoft.AspNetCore.Builder;
     using Microsoft.Data.SqlClient;
     using Microsoft.Extensions.Configuration;
@@ -56,14 +58,29 @@ namespace DigitalLearningSolutions.Api
 
             // Data services used by the API. Add more here as new endpoints are built.
             services.AddScoped<ISelfAssessmentDataService, SelfAssessmentDataService>();
+            services.AddScoped<ISelfAssessmentService, SelfAssessmentService>();
             services.AddScoped<IUserDataService, UserDataService>();
 
             // --- Authentication: bearer tokens from the Learning Hub auth service ---
             services.AddLearningHubBearerAuthentication(config);
 
-            services.AddControllers();
+            services.AddControllers().ConfigureApplicationPartManager(
+                manager =>
+                {
+                    // The Web project is referenced for its existing self assessment service.
+                    // Do not discover its MVC controllers as API endpoints.
+                    var webAssemblyName = typeof(SelfAssessmentService).Assembly.GetName().Name;
+                    for (var index = manager.ApplicationParts.Count - 1; index >= 0; index--)
+                    {
+                        if (manager.ApplicationParts[index].Name == webAssemblyName)
+                        {
+                            manager.ApplicationParts.Remove(manager.ApplicationParts[index]);
+                        }
+                    }
+                }
+            );
 
-            // --- Versioning: URL segment, e.g. /api/v1/SelfAssessment/5 ---
+            // --- Versioning: URL segment, e.g. /api/v1/self-assessments/5 ---
             services
                 .AddApiVersioning(
                     options =>
@@ -98,11 +115,19 @@ namespace DigitalLearningSolutions.Api
         internal static void ConfigureSwaggerGen(SwaggerGenOptions options)
         {
             // Include the /// XML comments (summary, remarks, param, response) in the Swagger document.
-            var xmlFile = $"{Assembly.GetExecutingAssembly().GetName().Name}.xml";
-            var xmlPath = Path.Combine(AppContext.BaseDirectory, xmlFile);
-            if (File.Exists(xmlPath))
+            var xmlFiles = new[]
             {
-                options.IncludeXmlComments(xmlPath);
+                $"{Assembly.GetExecutingAssembly().GetName().Name}.xml",
+                $"{typeof(SelfAssessmentListItem).Assembly.GetName().Name}.xml",
+            };
+
+            foreach (var xmlFile in xmlFiles)
+            {
+                var xmlPath = Path.Combine(AppContext.BaseDirectory, xmlFile);
+                if (File.Exists(xmlPath))
+                {
+                    options.IncludeXmlComments(xmlPath);
+                }
             }
 
             // Let users paste a Learning Hub access token into Swagger UI ("Authorize" button).
