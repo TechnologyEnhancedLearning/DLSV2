@@ -46,7 +46,7 @@ jobs:
                     }
       - name: Dotnet publish 
         run: | 
-          dotnet publish DigitalLearningSolutions.sln -c Release -o E:/web/${{env.SitePath}}-NEW
+          dotnet publish DigitalLearningSolutions.Web/DigitalLearningSolutions.Web.csproj -c Release -o E:/web/${{env.SitePath}}-NEW
   
       - name: Copy app_offline and web config to publish folder
         run: |

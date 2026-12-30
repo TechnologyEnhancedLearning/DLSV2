@@ -31,4 +31,23 @@
     <InternalsVisibleTo Include="DigitalLearningSolutions.Api.Tests" />
   </ItemGroup>
 
+  <Target Name="CopyDataXmlDocumentation" AfterTargets="Build">
+    <Copy
+      SourceFiles="$(MSBuildProjectDirectory)\..\DigitalLearningSolutions.Data\bin\$(Configuration)\$(TargetFramework)\DigitalLearningSolutions.Data.xml"
+      DestinationFolder="$(TargetDir)"
+      SkipUnchangedFiles="true"
+      Condition="Exists('$(MSBuildProjectDirectory)\..\DigitalLearningSolutions.Data\bin\$(Configuration)\$(TargetFramework)\DigitalLearningSolutions.Data.xml')" />
+  </Target>
+
+  <Target Name="IncludeDataXmlDocumentationInPublish" AfterTargets="ComputeFilesToPublish">
+    <ItemGroup>
+      <ResolvedFileToPublish
+        Include="$(MSBuildProjectDirectory)\..\DigitalLearningSolutions.Data\bin\$(Configuration)\$(TargetFramework)\DigitalLearningSolutions.Data.xml"
+        Condition="Exists('$(MSBuildProjectDirectory)\..\DigitalLearningSolutions.Data\bin\$(Configuration)\$(TargetFramework)\DigitalLearningSolutions.Data.xml')">
+        <RelativePath>DigitalLearningSolutions.Data.xml</RelativePath>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
+
 </Project>

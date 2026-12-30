@@ -69,7 +69,8 @@
            int centreIdToLogInto,
            TicketReceivedContext context,
            ISessionService sessionService,
-           IUserService userService
+           IUserService userService,
+           string appRootPath
        )
         {
             var claims = LoginClaimsHelper.GetClaimsForSignIntoCentre(
@@ -101,7 +102,7 @@
 
             if (centreIdToLogInto <= 0)
             {
-                return "/MyAccount/Index";
+                return appRootPath + "/MyAccount/Index";
             }
 
             if (!userService.ShouldForceDetailsCheck(
@@ -112,19 +113,19 @@
                 {
                     return returnUrl;
                 }
-                return "/Home/Index";
+                return appRootPath + "/Home/Index";
             }
 
             if (returnUrl == null)
             {
-                return "/MyAccount/EditDetails";
+                return appRootPath + "/MyAccount/EditDetails";
             }
 
             var dlsSubAppSection = returnUrl.Split('/')[1];
             DlsSubApplication.TryGetFromUrlSegment(
                 dlsSubAppSection,
                 out var dlsSubApplication);
-            return "/MyAccount/EditDetails";
+            return appRootPath + "/MyAccount/EditDetails";
         }
     }
 }

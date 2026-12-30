@@ -100,5 +100,26 @@
             // Then
             result.Should().BeFalse();
         }
+
+        [Test]
+        public void GetAllSelfAssessments_passes_search_filters_sort_and_paging_to_data_service()
+        {
+            // Given
+            var expectedItems = new[] { new SelfAssessmentListItem { Id = 12, Name = "Assessment" } };
+            A.CallTo(() => selfAssessmentDataService.GetAllSelfAssessments(
+                    "heart", 4, true, 2, false, true, 7, false, 20, 10, "Name", "Descending"))
+                .Returns((expectedItems, 28));
+
+            // When
+            var (items, totalRecords) = selfAssessmentService.GetAllSelfAssessments(
+                "heart", 4, true, 2, false, true, 7, false, 20, 10, "Name", "Descending");
+
+            // Then
+            items.Should().BeSameAs(expectedItems);
+            totalRecords.Should().Be(28);
+            A.CallTo(() => selfAssessmentDataService.GetAllSelfAssessments(
+                    "heart", 4, true, 2, false, true, 7, false, 20, 10, "Name", "Descending"))
+                .MustHaveHappenedOnceExactly();
+        }
     }
 }

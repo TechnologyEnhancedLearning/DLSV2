@@ -197,7 +197,8 @@
                         loginResult.CentreToLogInto!.Value,
                         context,
                         sessionService,
-                        userService);
+                        userService,
+                        appRootPath);
                 case LoginAttemptResult.ChooseACentre:
                     var idsOfCentresWithUnverifiedEmails = userService.GetUnverifiedEmailsForUser(
                             loginResult
@@ -230,7 +231,8 @@
                         activeCentres[0].CentreId,
                         context,
                         sessionService,
-                        userService);
+                        userService,
+                        appRootPath);
                     }
 
                     await LoginHelper.CentrelessLogInAsync(

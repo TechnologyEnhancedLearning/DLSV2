@@ -15,6 +15,20 @@
         //Self Assessments
         string? GetSelfAssessmentNameById(int selfAssessmentId);
         SelfAssessment? GetSelfAssessmentById(int selfAssessmentId);
+        (IEnumerable<SelfAssessmentListItem>, int) GetAllSelfAssessments(
+            string? searchString,
+            int? brandId,
+            bool? archived,
+            int? publishStatusId,
+            bool? national,
+            bool? supervised,
+            int? categoryId,
+            bool? retired,
+            int offset,
+            int pageSize,
+            string? sortBy,
+            string? sortDirection
+        );
         // Candidate Assessments
         IEnumerable<CurrentSelfAssessment> GetSelfAssessmentsForCandidate(int delegateUserId, int centreId, int? adminIdCategoryID);
         IEnumerable<CurrentSelfAssessment> GetSelfAssessmentsForCandidate(int delegateUserId, int centreId);
@@ -477,6 +491,37 @@
         public SelfAssessment? GetSelfAssessmentById(int selfAssessmentId)
         {
             return selfAssessmentDataService.GetSelfAssessmentById(selfAssessmentId);
+        }
+
+        public (IEnumerable<SelfAssessmentListItem>, int) GetAllSelfAssessments(
+            string? searchString,
+            int? brandId,
+            bool? archived,
+            int? publishStatusId,
+            bool? national,
+            bool? supervised,
+            int? categoryId,
+            bool? retired,
+            int offset,
+            int pageSize,
+            string? sortBy,
+            string? sortDirection
+        )
+        {
+            return selfAssessmentDataService.GetAllSelfAssessments(
+                searchString,
+                brandId,
+                archived,
+                publishStatusId,
+                national,
+                supervised,
+                categoryId,
+                retired,
+                offset,
+                pageSize,
+                sortBy,
+                sortDirection
+            );
         }
 
         public (SelfAssessmentDelegatesData, int?) GetSelfAssessmentDelegatesPerPage(string searchString, int offSet, int itemsPerPage, string sortBy, string sortDirection,

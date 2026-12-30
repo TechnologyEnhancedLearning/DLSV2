@@ -36,7 +36,7 @@ namespace DigitalLearningSolutions.Api.Tests
     public class ApiPipelineTests
     {
         private const string TestIssuer = "https://test-learninghub-auth.example";
-        private const string SelfAssessmentUrl = "/api/v1/SelfAssessment/7";
+        private const string SelfAssessmentUrl = "/api/v1/self-assessments/7";
         private const int LearningHubAuthId = 1234;
         private const int DelegateUserId = 56;
 
@@ -156,8 +156,10 @@ namespace DigitalLearningSolutions.Api.Tests
             // Then
             response.StatusCode.Should().Be(HttpStatusCode.OK);
             using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-            json.RootElement.GetProperty("id").GetInt32().Should().Be(7);
-            json.RootElement.GetProperty("name").GetString().Should().Be("Test assessment");
+            var result = json.RootElement;
+            result.GetProperty("isSuccess").GetBoolean().Should().BeTrue();
+            result.GetProperty("value").GetProperty("id").GetInt32().Should().Be(7);
+            result.GetProperty("value").GetProperty("name").GetString().Should().Be("Test assessment");
         }
 
         [Test]
@@ -188,11 +190,17 @@ namespace DigitalLearningSolutions.Api.Tests
             root.GetProperty("info").GetProperty("version").GetString().Should().Be("1.0");
 
             var operation = root.GetProperty("paths")
-                .GetProperty("/api/v1/SelfAssessment/{selfAssessmentId}")
+                .GetProperty("/api/v1/self-assessments/{selfAssessmentId}")
                 .GetProperty("get");
             operation.GetProperty("summary").GetString().Should().Be("Gets a self assessment for a delegate.");
             operation.GetProperty("responses").TryGetProperty("200", out _).Should().BeTrue();
             operation.GetProperty("responses").TryGetProperty("404", out _).Should().BeTrue();
+
+            var listOperation = root.GetProperty("paths")
+                .GetProperty("/api/v1/self-assessments")
+                .GetProperty("get");
+            listOperation.GetProperty("summary").GetString()
+                .Should().Be("Gets a searchable, filterable and paged list of self assessments.");
 
             var bearer = root.GetProperty("components").GetProperty("securitySchemes").GetProperty("Bearer");
             bearer.GetProperty("scheme").GetString().Should().Be("bearer");
