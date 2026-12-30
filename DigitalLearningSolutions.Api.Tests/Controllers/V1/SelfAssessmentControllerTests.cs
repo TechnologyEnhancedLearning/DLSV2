@@ -91,13 +91,25 @@ namespace DigitalLearningSolutions.Api.Tests.Controllers.V1
             var result = controller.GetSelfAssessment(SelfAssessmentId);
 
             // Then
-            result.Result.Should().BeOfType<UnauthorizedResult>();
-            A.CallTo(() => selfAssessmentService.GetSelfAssessmentById(A<int>._))
-            var unauthorizedResult = result.Result.Should().BeOfType<UnauthorizedObjectResult>().Subject;
-            var error = unauthorizedResult.Value.Should().BeOfType<Result<CurrentSelfAssessment>>().Subject;
+            var unauthorizedResult = result.Result
+         .Should()
+         .BeOfType<UnauthorizedObjectResult>()
+         .Subject;
+
+            var error = unauthorizedResult.Value
+                .Should()
+                .BeOfType<Result<SelfAssessmentViewModel>>()
+                .Subject;
+
             error.IsSuccess.Should().BeFalse();
             error.ErrorCode.Should().Be("401");
-            A.CallTo(() => userDataService.GetUserIdFromLearningHubAuthId(A<int>._)).MustNotHaveHappened();
+
+            A.CallTo(() => selfAssessmentService.GetSelfAssessmentById(A<int>._))
+                .MustNotHaveHappened();
+
+            A.CallTo(() => userDataService.GetUserIdFromLearningHubAuthId(A<int>._))
+                .MustNotHaveHappened();
+
             A.CallTo(() => selfAssessmentDataService.GetSelfAssessmentForCandidateById(A<int>._, A<int>._))
                 .MustNotHaveHappened();
         }
