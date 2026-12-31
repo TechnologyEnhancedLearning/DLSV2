@@ -78,9 +78,9 @@ namespace DigitalLearningSolutions.Api.Controllers.V1
         /// No self-assessment exists with the specified ID.
         /// </response>
         [HttpGet("{selfAssessmentId:int}")]
-        [ProducesResponseType(typeof(Result<SelfAssessmentViewModel>), StatusCodes.Status200OK)]
-        [ProducesResponseType(typeof(Result<SelfAssessmentViewModel>), StatusCodes.Status401Unauthorized)]
-        [ProducesResponseType(typeof(Result<SelfAssessmentViewModel>), StatusCodes.Status404NotFound)]
+        [ProducesResponseType(typeof(SelfAssessmentViewModel), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType( StatusCodes.Status404NotFound)]
         public ActionResult<Result<SelfAssessmentViewModel>> GetSelfAssessment(int selfAssessmentId)
         {
             // Get the learningHubAuthId from the claims in the validated bearer token
@@ -88,16 +88,16 @@ namespace DigitalLearningSolutions.Api.Controllers.V1
             var learningHubAuthId = User.GetLearningHubAuthId();
             if (learningHubAuthId == null)
             {
-                return Unauthorized(Result.Fail<SelfAssessmentViewModel>("The bearer token is missing, invalid or expired, or has no Learning Hub auth ID.", "401"));
+                return Unauthorized();
             }
 
             var selfAssessment = selfAssessmentService.GetSelfAssessmentById(selfAssessmentId);
             if (selfAssessment == null)
             {
-                return NotFound(Result.Fail<SelfAssessmentViewModel>("No self-assessment exists with the specified ID.", "404"));
+                return NotFound();
             }
 
-            return Ok(Result<SelfAssessmentViewModel>.Ok(new SelfAssessmentViewModel(selfAssessment)));
+            return Ok(new SelfAssessmentViewModel(selfAssessment));
         }
 
         /// <summary>

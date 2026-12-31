@@ -55,12 +55,12 @@ namespace DigitalLearningSolutions.Api.Tests.Controllers.V1
             // Then
             var okResult = result.Result.Should()
                 .BeOkObjectResult()
-                .ValueAs<Result<SelfAssessmentViewModel>>();
+                .ValueAs<SelfAssessmentViewModel>();
 
-            okResult.IsSuccess.Should().BeTrue();
-            okResult.Value.Should().NotBeNull();
-            okResult.Value.Id.Should().Be(SelfAssessmentId);
-            okResult.Value.Name.Should().Be("Test assessment");
+            
+            okResult.Should().NotBeNull();
+            okResult.Id.Should().Be(SelfAssessmentId);
+            okResult.Name.Should().Be("Test assessment");
         }
 
         [Test]
@@ -73,12 +73,11 @@ namespace DigitalLearningSolutions.Api.Tests.Controllers.V1
             var result = controller.GetSelfAssessment(SelfAssessmentId);
 
             // Then
-            var notFoundResult = result.Result.Should()
-        .BeNotFoundObjectResult()
-        .ValueAs<Result<SelfAssessmentViewModel>>();
+            result.Result.Should()
+           .BeOfType<NotFoundResult>();
 
-            notFoundResult.IsSuccess.Should().BeFalse();
-            notFoundResult.Error.Should().Be("No self-assessment exists with the specified ID."); 
+            A.CallTo(() => selfAssessmentService.GetSelfAssessmentById(SelfAssessmentId))
+                .MustHaveHappenedOnceExactly();
         }
 
         [Test]
@@ -91,18 +90,8 @@ namespace DigitalLearningSolutions.Api.Tests.Controllers.V1
             var result = controller.GetSelfAssessment(SelfAssessmentId);
 
             // Then
-            var unauthorizedResult = result.Result
-         .Should()
-         .BeOfType<UnauthorizedObjectResult>()
-         .Subject;
-
-            var error = unauthorizedResult.Value
-                .Should()
-                .BeOfType<Result<SelfAssessmentViewModel>>()
-                .Subject;
-
-            error.IsSuccess.Should().BeFalse();
-            error.ErrorCode.Should().Be("401");
+            result.Result.Should()
+          .BeOfType<UnauthorizedResult>();
 
             A.CallTo(() => selfAssessmentService.GetSelfAssessmentById(A<int>._))
                 .MustNotHaveHappened();
