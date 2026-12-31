@@ -13,6 +13,7 @@ namespace DigitalLearningSolutions.Data.Models.Frameworks
         public string FrameworkName { get; set; } = string.Empty;
         public int OwnerAdminID { get; set; }
         public string? Owner { get; set; }
+        public string? CentreName { get; set; }
         public int? BrandID { get; set; }
         public int? CategoryID { get; set; }
         public int TopicID { get; set; }
