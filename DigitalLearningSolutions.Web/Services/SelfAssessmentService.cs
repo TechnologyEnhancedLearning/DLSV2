@@ -32,6 +32,12 @@
         // Candidate Assessments
         IEnumerable<CurrentSelfAssessment> GetSelfAssessmentsForCandidate(int delegateUserId, int centreId, int? adminIdCategoryID);
         IEnumerable<CurrentSelfAssessment> GetSelfAssessmentsForCandidate(int delegateUserId, int centreId);
+        public IEnumerable<CurrentSelfAssessment> GetSelfAssessmentsForCandidate(int delegateUserId,
+           int centreId,
+           int? adminIdCategoryID,
+           string? search = null,
+           string sortBy = "LastAccessed",
+           string sortDirection = "Ascending");
         CurrentSelfAssessment? GetSelfAssessmentForCandidateById(int delegateUserId, int selfAssessmentId);
 
         void SetBookmark(int selfAssessmentId, int delegateUserId, string bookmark);
@@ -449,6 +455,63 @@
         {
             return selfAssessmentDataService.GetSelfAssessmentsForCandidate(delegateUserId, centreId);
         }
+        public IEnumerable<CurrentSelfAssessment> GetSelfAssessmentsForCandidate(int delegateUserId,
+            int centreId,
+            int? adminIdCategoryID,
+            string? search = null,
+            string sortBy = "LastAccessed",
+            string sortDirection = "Ascending"
+           )
+        {
+            var assessments = selfAssessmentDataService
+        .GetSelfAssessmentsForCandidate(delegateUserId, centreId, adminIdCategoryID);
+
+            // 1. Filter by searchString
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                var term = search.Trim();
+                assessments = assessments.Where(x =>
+                    x.Name != null &&
+                    x.Name.Contains(term, StringComparison.OrdinalIgnoreCase));
+            }
+            // 2. Sort
+            bool isDescending = sortDirection.Equals("Descending", StringComparison.OrdinalIgnoreCase);
+
+            var sortedAssessments = sortBy switch
+            {
+                "ActivityName" => isDescending
+                    ? assessments.OrderByDescending(x => x.Name)
+                    : assessments.OrderBy(x => x.Name),
+
+                "EnrolledDate" => isDescending
+                    ? assessments.OrderByDescending(x => x.StartedDate)
+                    : assessments.OrderBy(x => x.StartedDate),
+
+                "LastAccessed" or "LastAccessedDate" => isDescending
+                    ? assessments.OrderByDescending(x => x.LastAccessed)
+                    : assessments.OrderBy(x => x.LastAccessed),
+
+                "CompleteByDate" => isDescending
+                    ? assessments.OrderByDescending(x => x.CompleteByDate) 
+                    : assessments.OrderBy(x => x.CompleteByDate),
+
+                "DiagnosticScore" => isDescending
+                    ? assessments.OrderByDescending(x => x.DiagnosticScore)
+                    : assessments.OrderBy(x => x.DiagnosticScore),
+
+                "PassedSections" => isDescending
+                    ? assessments.OrderByDescending(x => x.Passes)
+                    : assessments.OrderBy(x => x.Passes),
+
+                // Fallback default sort
+                _ => isDescending
+                    ? assessments.OrderByDescending(x => x.LastAccessed)
+                    : assessments.OrderBy(x => x.LastAccessed)
+            };
+          
+            return sortedAssessments;
+        }
+
         public IEnumerable<Competency> GetMostRecentResults(int selfAssessmentId, int delegateId)
         {
             return selfAssessmentDataService.GetMostRecentResults(selfAssessmentId, delegateId);

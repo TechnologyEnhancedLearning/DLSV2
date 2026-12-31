@@ -2,7 +2,6 @@ namespace DigitalLearningSolutions.Api.Controllers.V1
 {
     using Asp.Versioning;
     using DigitalLearningSolutions.Api.Authentication;
-    using DigitalLearningSolutions.Api.Common;
     using DigitalLearningSolutions.Web.Services;
     using DigitalLearningSolutions.Web.ViewModels.LearningPortal.SelfAssessments;
     using DigitalLearningSolutions.Api.Models;
@@ -81,7 +80,7 @@ namespace DigitalLearningSolutions.Api.Controllers.V1
         [ProducesResponseType(typeof(SelfAssessmentViewModel), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         [ProducesResponseType( StatusCodes.Status404NotFound)]
-        public ActionResult<Result<SelfAssessmentViewModel>> GetSelfAssessment(int selfAssessmentId)
+        public ActionResult<SelfAssessmentViewModel> GetSelfAssessment(int selfAssessmentId)
         {
             // Get the learningHubAuthId from the claims in the validated bearer token
             // (the same claim the Web project reads in Startup.OnTicketReceived).
