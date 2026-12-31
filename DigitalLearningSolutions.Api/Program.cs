@@ -1,9 +1,5 @@
 namespace DigitalLearningSolutions.Api
 {
-    using System;
-    using System.Data;
-    using System.IO;
-    using System.Reflection;
     using Asp.Versioning;
     using Asp.Versioning.ApiExplorer;
     using DigitalLearningSolutions.Api.Authentication;
@@ -11,15 +7,24 @@ namespace DigitalLearningSolutions.Api
     using DigitalLearningSolutions.Data.DataServices.SelfAssessmentDataService;
     using DigitalLearningSolutions.Data.DataServices.UserDataService;
     using DigitalLearningSolutions.Data.Mappers;
-    using DigitalLearningSolutions.Data.Models.SelfAssessments;
     using DigitalLearningSolutions.Web.Services;
+    using DigitalLearningSolutions.Web.ViewModels.LearningPortal.SelfAssessments;
+    using DigitalLearningSolutions.Data.Models.SelfAssessments;
+
     using Microsoft.AspNetCore.Builder;
+    using Microsoft.AspNetCore.Mvc;
+    using Microsoft.AspNetCore.Mvc.Controllers;
     using Microsoft.Data.SqlClient;
     using Microsoft.Extensions.Configuration;
     using Microsoft.Extensions.DependencyInjection;
     using Microsoft.Extensions.Options;
     using Microsoft.OpenApi.Models;
     using Swashbuckle.AspNetCore.SwaggerGen;
+    using System;
+    using System.Data;
+    using System.IO;
+    using System.Linq;
+    using System.Reflection;
 
     /// <summary>
     /// Entry point for the Digital Learning Solutions Open API.
@@ -55,6 +60,9 @@ namespace DigitalLearningSolutions.Api
             MapperHelper.SetUpFluentMapper();
             Dapper.SqlMapper.Settings.CommandTimeout = 60;
             services.AddScoped<IDbConnection>(_ => new SqlConnection(connectionString));
+
+            // Services used by the API. Add more here as new endpoints are built.
+            services.AddScoped<ISelfAssessmentService, SelfAssessmentService>();
 
             // Data services used by the API. Add more here as new endpoints are built.
             services.AddScoped<ISelfAssessmentDataService, SelfAssessmentDataService>();
@@ -114,6 +122,16 @@ namespace DigitalLearningSolutions.Api
         /// </summary>
         internal static void ConfigureSwaggerGen(SwaggerGenOptions options)
         {
+            // Include only API controllers in the Swagger document.
+            options.DocInclusionPredicate((docName, apiDesc) =>
+            {
+                var controllerActionDescriptor =
+                    apiDesc.ActionDescriptor as ControllerActionDescriptor;
+
+                return controllerActionDescriptor?.ControllerTypeInfo
+                    .GetCustomAttributes(typeof(ApiControllerAttribute), true)
+                    .Any() == true;
+            });
             // Include the /// XML comments (summary, remarks, param, response) in the Swagger document.
             var xmlFiles = new[]
             {
@@ -128,6 +146,17 @@ namespace DigitalLearningSolutions.Api
                 {
                     options.IncludeXmlComments(xmlPath);
                 }
+            }
+
+            // Include WEB project XML documentation (ViewModels).
+            var webXmlPath = Path.ChangeExtension(
+                typeof(SelfAssessmentViewModel).Assembly.Location,
+                ".xml"
+            );
+
+            if (File.Exists(webXmlPath))
+            {
+                options.IncludeXmlComments(webXmlPath);
             }
 
             // Let users paste a Learning Hub access token into Swagger UI ("Authorize" button).

@@ -3,11 +3,13 @@ namespace DigitalLearningSolutions.Api.Tests.Controllers.V1
     using Asp.Versioning;
     using DigitalLearningSolutions.Api.Common;
     using DigitalLearningSolutions.Api.Controllers.V1;
+    using DigitalLearningSolutions.Data.Models.SelfAssessments;
+    using DigitalLearningSolutions.Web.Services;
+    using DigitalLearningSolutions.Web.ViewModels.LearningPortal.SelfAssessments;
     using DigitalLearningSolutions.Api.Models;
     using DigitalLearningSolutions.Data.DataServices.SelfAssessmentDataService;
     using DigitalLearningSolutions.Data.DataServices.UserDataService;
     using DigitalLearningSolutions.Data.Models.SelfAssessments;
-    using DigitalLearningSolutions.Web.Services;
     using FakeItEasy;
     using FluentAssertions;
     using FluentAssertions.AspNetCore.Mvc;
@@ -41,53 +43,41 @@ namespace DigitalLearningSolutions.Api.Tests.Controllers.V1
         }
 
         [Test]
-        public void GetSelfAssessment_returns_ok_with_self_assessment_for_linked_user()
+        public void GetSelfAssessment_returns_ok_with_self_assessment_details_and_configuration()
         {
             // Given
-            var selfAssessment = new CurrentSelfAssessment { Id = SelfAssessmentId, Name = "Test assessment" };
-            A.CallTo(() => userDataService.GetUserIdFromLearningHubAuthId(LearningHubAuthId)).Returns(DelegateUserId);
-            A.CallTo(() => selfAssessmentDataService.GetSelfAssessmentForCandidateById(DelegateUserId, SelfAssessmentId))
-                .Returns(selfAssessment);
+            var selfAssessment = new SelfAssessment { Id = SelfAssessmentId, Name = "Test assessment" };
+            A.CallTo(() => selfAssessmentService.GetSelfAssessmentById(SelfAssessmentId)).Returns(selfAssessment);
 
             // When
             var result = controller.GetSelfAssessment(SelfAssessmentId);
 
             // Then
-            var okResult = result.Result.Should().BeOkObjectResult().ValueAs<Result<CurrentSelfAssessment>>();
-            okResult.IsSuccess.Should().BeTrue();
-            okResult.Value.Should().Be(selfAssessment);
+            var okResult = result.Result.Should()
+                .BeOkObjectResult()
+                .ValueAs<SelfAssessmentViewModel>();
+
+            
+            okResult.Should().NotBeNull();
+            okResult.Id.Should().Be(SelfAssessmentId);
+            okResult.Name.Should().Be("Test assessment");
         }
 
         [Test]
-        public void GetSelfAssessment_returns_not_found_when_self_assessment_does_not_exist_for_user()
+        public void GetSelfAssessment_returns_not_found_when_self_assessment_does_not_exist()
         {
             // Given
-            A.CallTo(() => userDataService.GetUserIdFromLearningHubAuthId(LearningHubAuthId)).Returns(DelegateUserId);
-            A.CallTo(() => selfAssessmentDataService.GetSelfAssessmentForCandidateById(DelegateUserId, SelfAssessmentId))
-                .Returns(null);
+            A.CallTo(() => selfAssessmentService.GetSelfAssessmentById(SelfAssessmentId)).Returns(null);
 
             // When
             var result = controller.GetSelfAssessment(SelfAssessmentId);
 
             // Then
-            result.Result.Should().BeOfType<NotFoundObjectResult>();
-        }
+            result.Result.Should()
+           .BeOfType<NotFoundResult>();
 
-        [Test]
-        public void GetSelfAssessment_returns_forbidden_when_learning_hub_user_is_not_linked_to_dls()
-        {
-            // Given
-            A.CallTo(() => userDataService.GetUserIdFromLearningHubAuthId(LearningHubAuthId)).Returns(null);
-
-            // When
-            var result = controller.GetSelfAssessment(SelfAssessmentId);
-
-            // Then
-            result.Result.Should().BeOfType<ObjectResult>()
-        .Which.StatusCode.Should().Be(StatusCodes.Status403Forbidden);
-
-            A.CallTo(() => selfAssessmentDataService.GetSelfAssessmentForCandidateById(A<int>._, A<int>._))
-                .MustNotHaveHappened();
+            A.CallTo(() => selfAssessmentService.GetSelfAssessmentById(SelfAssessmentId))
+                .MustHaveHappenedOnceExactly();
         }
 
         [Test]
@@ -100,11 +90,15 @@ namespace DigitalLearningSolutions.Api.Tests.Controllers.V1
             var result = controller.GetSelfAssessment(SelfAssessmentId);
 
             // Then
-            var unauthorizedResult = result.Result.Should().BeOfType<UnauthorizedObjectResult>().Subject;
-            var error = unauthorizedResult.Value.Should().BeOfType<Result<CurrentSelfAssessment>>().Subject;
-            error.IsSuccess.Should().BeFalse();
-            error.ErrorCode.Should().Be("401");
-            A.CallTo(() => userDataService.GetUserIdFromLearningHubAuthId(A<int>._)).MustNotHaveHappened();
+            result.Result.Should()
+          .BeOfType<UnauthorizedResult>();
+
+            A.CallTo(() => selfAssessmentService.GetSelfAssessmentById(A<int>._))
+                .MustNotHaveHappened();
+
+            A.CallTo(() => userDataService.GetUserIdFromLearningHubAuthId(A<int>._))
+                .MustNotHaveHappened();
+
             A.CallTo(() => selfAssessmentDataService.GetSelfAssessmentForCandidateById(A<int>._, A<int>._))
                 .MustNotHaveHappened();
         }
