@@ -8,9 +8,9 @@ namespace DigitalLearningSolutions.Api
     using DigitalLearningSolutions.Data.DataServices.UserDataService;
     using DigitalLearningSolutions.Data.Mappers;
     using DigitalLearningSolutions.Web.Services;
+    using DigitalLearningSolutions.Web.ViewModels.LearningPortal.Current;
     using DigitalLearningSolutions.Web.ViewModels.LearningPortal.SelfAssessments;
     using DigitalLearningSolutions.Data.Models.SelfAssessments;
-
     using Microsoft.AspNetCore.Builder;
     using Microsoft.AspNetCore.Mvc;
     using Microsoft.AspNetCore.Mvc.Controllers;
@@ -157,6 +157,17 @@ namespace DigitalLearningSolutions.Api
             if (File.Exists(webXmlPath))
             {
                 options.IncludeXmlComments(webXmlPath);
+            }
+
+            // Include WEB project XML documentation (ViewModels).
+            var currentSelfAssessmentViewModel = Path.ChangeExtension(
+                typeof(CurrentSelfAssessmentViewModel).Assembly.Location,
+                ".xml"
+            );
+
+            if (File.Exists(currentSelfAssessmentViewModel))
+            {
+                options.IncludeXmlComments(currentSelfAssessmentViewModel);
             }
 
             // Let users paste a Learning Hub access token into Swagger UI ("Authorize" button).
